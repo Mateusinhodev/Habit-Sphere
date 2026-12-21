@@ -1,0 +1,19 @@
+# Só o banco e o cache, com portas no seu PC, para rodar API/Web com npm.
+#   docker compose -f docker-compose.dev.yml up -d
+# MySQL na porta 3307 (evita conflito com um MySQL já instalado na 3306).
+services:
+  mysql:
+    image: mysql:8.4
+    ports: ["3307:3306"]
+    environment:
+      MYSQL_DATABASE: habit_sphere
+      MYSQL_USER: habit
+      MYSQL_PASSWORD: habit
+      MYSQL_ROOT_PASSWORD: root
+    volumes:
+      - mysql_dev:/var/lib/mysql
+  redis:
+    image: redis:7-alpine
+    ports: ["6379:6379"]
+volumes:
+  mysql_dev:

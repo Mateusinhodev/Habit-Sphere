@@ -1,0 +1,10 @@
+node_modules
+dist
+.env
+*.log
+dump.rdb
+
+update.tgz
+/package-lock.json
+backend/sql/schema.sql
+.DS_Store

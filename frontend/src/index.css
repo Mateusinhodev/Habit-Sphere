@@ -1,0 +1,78 @@
+@import 'tailwindcss';
+
+@theme {
+  --color-bg: #080a16;
+  --color-bg2: #0c1024;
+  --color-panel: #131832;
+  --color-panel2: #1b2246;
+  --color-panel3: #202a52;
+  --color-line: rgb(140 150 200 / 0.16);
+  --color-ink: #f1f0fa;
+  --color-muted: #9298b8;
+  --color-dim: #6a7096;
+  --color-gold: #f2b84b;
+  --color-ok: #6ee7b7;
+  --color-danger: #ff7a7a;
+  --font-display: 'Space Grotesk', system-ui, sans-serif;
+  --font-sans: 'Inter', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+}
+
+html {
+  background: var(--color-bg2);
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-sans);
+  color: var(--color-ink);
+  background:
+    radial-gradient(ellipse 90% 60% at 15% -10%, rgb(96 165 250 / 0.14), transparent 60%),
+    radial-gradient(ellipse 70% 50% at 100% 0%, rgb(167 139 250 / 0.12), transparent 55%),
+    linear-gradient(180deg, var(--color-bg) 0%, var(--color-bg2) 100%);
+  background-attachment: fixed;
+  -webkit-font-smoothing: antialiased;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-gold);
+  outline-offset: 2px;
+}
+
+button {
+  cursor: pointer;
+}
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+/* esferas respiram suavemente; desligado para quem prefere menos movimento */
+@keyframes breathe {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.03);
+  }
+}
+.orb-breathe {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: breathe 6s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .orb-breathe {
+    animation: none;
+  }
+  * {
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -1,0 +1,46 @@
+import { exec, q, Queryable } from '../db';
+
+export const COLORS = ['coral', 'teal', 'violet', 'sky', 'pink', 'mint', 'gold', 'orange'] as const;
+export const MAX_AREAS = 12;
+
+export const DEFAULT_AREAS = [
+  { name: 'Estudo', color: 'violet', icon: '📚' },
+  { name: 'Saúde', color: 'coral', icon: '💪' },
+  { name: 'Esportes', color: 'teal', icon: '⚽' },
+  { name: 'Entretenimento', color: 'pink', icon: '🎮' },
+  { name: 'Trabalho', color: 'sky', icon: '💼' },
+  { name: 'Bem-estar', color: 'mint', icon: '🧘' },
+] as const;
+
+export async function createDefaultAreas(userId: number, db?: Queryable) {
+  for (const a of DEFAULT_AREAS) {
+    await exec('INSERT IGNORE INTO areas (user_id,name,color,icon) VALUES (?,?,?,?)', [userId, a.name, a.color, a.icon], db);
+  }
+}
+
+export interface AreaItem {
+  id: number;
+  name: string;
+  color: string;
+  icon: string;
+  habitCount: number;
+  activityCount: number;
+}
+
+export async function listAreas(userId: number): Promise<AreaItem[]> {
+  const rows = await q<any>(
+    `SELECT a.id, a.name, a.color, a.icon,
+            (SELECT COUNT(*) FROM habits h WHERE h.area_id = a.id AND h.archived_at IS NULL) AS habit_count,
+            (SELECT COUNT(*) FROM activities x WHERE x.area_id = a.id) AS activity_count
+       FROM areas a WHERE a.user_id = ? ORDER BY a.id`,
+    [userId],
+  );
+  return rows.map((r) => ({
+    id: r.id,
+    name: r.name,
+    color: r.color,
+    icon: r.icon,
+    habitCount: Number(r.habit_count),
+    activityCount: Number(r.activity_count),
+  }));
+}
