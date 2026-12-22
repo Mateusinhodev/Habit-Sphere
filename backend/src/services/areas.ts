@@ -4,12 +4,12 @@ export const COLORS = ['coral', 'teal', 'violet', 'sky', 'pink', 'mint', 'gold',
 export const MAX_AREAS = 12;
 
 export const DEFAULT_AREAS = [
-  { name: 'Estudo', color: 'violet', icon: '📚' },
-  { name: 'Saúde', color: 'coral', icon: '💪' },
-  { name: 'Esportes', color: 'teal', icon: '⚽' },
-  { name: 'Entretenimento', color: 'pink', icon: '🎮' },
-  { name: 'Trabalho', color: 'sky', icon: '💼' },
-  { name: 'Bem-estar', color: 'mint', icon: '🧘' },
+  { name: 'Estudo', color: 'violet', icon: 'library' },
+  { name: 'Saúde', color: 'coral', icon: 'dumbbell' },
+  { name: 'Esportes', color: 'teal', icon: 'soccer' },
+  { name: 'Entretenimento', color: 'pink', icon: 'game' },
+  { name: 'Trabalho', color: 'sky', icon: 'work' },
+  { name: 'Bem-estar', color: 'mint', icon: 'lotus' },
 ] as const;
 
 export async function createDefaultAreas(userId: number, db?: Queryable) {

@@ -12,7 +12,7 @@ export const areasRouter = Router();
 const areaSchema = z.object({
   name: z.string().trim().min(1, 'informe o nome da área').max(40),
   color: z.enum(COLORS),
-  icon: z.string().trim().min(1, 'escolha um ícone').max(8),
+  icon: z.string().trim().min(1, 'escolha um ícone').max(16),
 });
 
 const dup = (err: any) => {
@@ -62,7 +62,7 @@ areasRouter.patch('/:id', async (req, res) => {
   res.json({ area });
 });
 
-/** Só áreas vazias podem ser excluídas: mova ou exclua os hábitos e atividades antes. */
+/** Só áreas vazias podem ser excluídas: mova ou exclua os hábitos e hobbies antes. */
 areasRouter.delete('/:id', async (req, res) => {
   const user = userOf(req);
   const id = idOf(req);
@@ -71,10 +71,12 @@ areasRouter.delete('/:id', async (req, res) => {
   if (area.habitCount || area.activityCount) {
     const parts = [
       area.habitCount ? `${area.habitCount} hábito${area.habitCount > 1 ? 's' : ''}` : '',
-      area.activityCount ? `${area.activityCount} atividade${area.activityCount > 1 ? 's' : ''}` : '',
+      area.activityCount ? `${area.activityCount} ${area.activityCount > 1 ? 'hobbies' : 'hobby'}` : '',
     ].filter(Boolean);
     throw new HttpError(409, 'AREA_NOT_EMPTY', `A área "${area.name}" ainda tem ${parts.join(' e ')}. Mova ou exclua antes de excluir a área.`);
   }
+  const [{ goals }] = await q<{ goals: number }>('SELECT COUNT(*) goals FROM goals WHERE area_id=? AND user_id=?', [id, user.id]);
+  if (goals) throw new HttpError(409, 'AREA_NOT_EMPTY', `A área "${area.name}" ainda tem ${goals} missão${goals > 1 ? 'ões' : ''} no mapa do ano. Mova ou exclua antes de excluir a área.`);
   // hábitos arquivados (invisíveis) não devem travar a exclusão
   await exec('DELETE FROM habits WHERE area_id=? AND user_id=? AND archived_at IS NOT NULL', [id, user.id]);
   await exec('DELETE FROM areas WHERE id=? AND user_id=?', [id, user.id]);

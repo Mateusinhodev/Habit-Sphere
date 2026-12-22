@@ -15,7 +15,7 @@ export const MAX_ACTIVE_HABITS = 10;
 export const habitSchema = z.object({
   name: z.string().trim().min(1, 'informe o nome').max(40),
   areaId: z.number().int().positive('escolha uma área da vida'),
-  icon: z.string().trim().min(1, 'escolha um ícone').max(8),
+  icon: z.string().trim().min(1, 'escolha um ícone').max(16),
   minMinutes: z.number().int().min(1, 'mínimo de 1 minuto').max(720, 'máximo de 12 horas'),
   weekdays: z
     .array(z.number().int().min(0).max(6))

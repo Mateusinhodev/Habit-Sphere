@@ -39,7 +39,7 @@ async function loadTarget(conn: PoolConnection | undefined, userId: number, t: T
     return { minMinutes: rows[0].min_minutes };
   }
   const rows = await q('SELECT 1 FROM activities WHERE id=? AND user_id=?', [t.id, userId], conn);
-  if (!rows.length) throw new HttpError(404, 'ACTIVITY_NOT_FOUND', 'Atividade não encontrada.');
+  if (!rows.length) throw new HttpError(404, 'ACTIVITY_NOT_FOUND', 'Hobby não encontrado.');
   return { minMinutes: 0 };
 }
 

@@ -6,6 +6,7 @@ import { exec, q } from '../db';
 import { isValidTimezone } from '../domain/dates';
 import { HttpError } from '../errors';
 import { createDefaultAreas } from '../services/areas';
+import { createDefaultRewards } from '../services/game';
 import { requireAuth, signToken, userOf } from '../middleware/auth';
 
 export const authRouter = Router();
@@ -43,6 +44,7 @@ authRouter.post('/register', async (req, res) => {
       body.timezone,
     ]);
     await createDefaultAreas(r.insertId);
+    await createDefaultRewards(r.insertId);
     const user = { id: r.insertId, name: body.name, email: body.email, timezone: body.timezone, password_hash: hash };
     res.status(201).json({ token: signToken({ id: user.id, tz: user.timezone }), user: publicUser(user) });
   } catch (err: any) {

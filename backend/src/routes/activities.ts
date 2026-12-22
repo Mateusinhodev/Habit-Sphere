@@ -15,7 +15,7 @@ export const MAX_ACTIVITIES = 40;
 const activitySchema = z.object({
   name: z.string().trim().min(1, 'informe o nome').max(40),
   areaId: z.number().int().positive('escolha uma área da vida'),
-  icon: z.string().trim().min(1, 'escolha um ícone').max(8),
+  icon: z.string().trim().min(1, 'escolha um ícone').max(16),
 });
 
 activitiesRouter.get('/', async (req, res) => {
@@ -27,7 +27,7 @@ activitiesRouter.post('/', async (req, res) => {
   const body = activitySchema.parse(req.body);
   await assertAreaOwned(user.id, body.areaId);
   const [{ n }] = await q<{ n: number }>('SELECT COUNT(*) n FROM activities WHERE user_id=?', [user.id]);
-  if (n >= MAX_ACTIVITIES) throw new HttpError(409, 'ACTIVITY_LIMIT', `Limite de ${MAX_ACTIVITIES} atividades. Exclua alguma para criar outra.`);
+  if (n >= MAX_ACTIVITIES) throw new HttpError(409, 'ACTIVITY_LIMIT', `Limite de ${MAX_ACTIVITIES} hobbies. Exclua algum para criar outro.`);
   const r = await exec('INSERT INTO activities (user_id,area_id,name,icon) VALUES (?,?,?,?)', [user.id, body.areaId, body.name, body.icon]);
   await invalidate(user.id);
   res.status(201).json({ activity: (await loadActivities(user.id)).find((a) => a.id === r.insertId) });
@@ -46,11 +46,11 @@ activitiesRouter.patch('/:id', async (req, res) => {
       id,
       user.id,
     ]);
-    if (!r.affectedRows) throw new HttpError(404, 'ACTIVITY_NOT_FOUND', 'Atividade não encontrada.');
+    if (!r.affectedRows) throw new HttpError(404, 'ACTIVITY_NOT_FOUND', 'Hobby não encontrado.');
   }
   await invalidate(user.id);
   const activity = (await loadActivities(user.id)).find((a) => a.id === id);
-  if (!activity) throw new HttpError(404, 'ACTIVITY_NOT_FOUND', 'Atividade não encontrada.');
+  if (!activity) throw new HttpError(404, 'ACTIVITY_NOT_FOUND', 'Hobby não encontrado.');
   res.json({ activity });
 });
 
@@ -58,7 +58,7 @@ activitiesRouter.patch('/:id', async (req, res) => {
 activitiesRouter.delete('/:id', async (req, res) => {
   const user = userOf(req);
   const r = await exec('DELETE FROM activities WHERE id=? AND user_id=?', [idOf(req), user.id]);
-  if (!r.affectedRows) throw new HttpError(404, 'ACTIVITY_NOT_FOUND', 'Atividade não encontrada.');
+  if (!r.affectedRows) throw new HttpError(404, 'ACTIVITY_NOT_FOUND', 'Hobby não encontrado.');
   await invalidate(user.id);
   res.status(204).end();
 });
