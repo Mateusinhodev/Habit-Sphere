@@ -128,7 +128,7 @@ export interface Universe {
   areas: UniverseArea[];
 }
 
-export type ReportPeriod = 'daily' | 'weekly' | 'monthly';
+export type ReportPeriod = 'daily' | 'weekly' | 'monthly' | 'yearly' | 'custom';
 
 export interface ReportHabit {
   id: number;
@@ -175,8 +175,11 @@ export interface Report {
   leastExecuted: number[];
 }
 
+export type AchievementCategory = 'constancy' | 'dedication' | 'balance' | 'wellbeing' | 'todos' | 'missions' | 'health';
+
 export interface Achievement {
   code: string;
+  category: AchievementCategory;
   title: string;
   description: string;
   icon: string;
@@ -225,4 +228,306 @@ export interface TodoList {
 export interface Todos {
   date: string;
   lists: TodoList[];
+}
+
+// ---------- rotina: metas, sono e água ----------
+export interface Settings {
+  wakeTime: string;
+  bedTime: string;
+  waterGoalMl: number;
+  screenGoalMin: number;
+  sleepGoalMinutes: number;
+}
+
+export interface SettingsInput {
+  wakeTime?: string;
+  bedTime?: string;
+  waterGoalMl?: number;
+  screenGoalMin?: number;
+}
+
+export interface Night {
+  id: number;
+  /** dia (local) em que a pessoa acordou */
+  day: string;
+  sleptAt: string;
+  wokeAt: string;
+  minutes: number;
+  /** minutos em relação à meta de dormir (positivo = dormiu mais tarde) */
+  bedDelta: number;
+  /** minutos em relação à meta de acordar (positivo = acordou mais tarde) */
+  wakeDelta: number;
+  metGoal: boolean;
+}
+
+export interface SleepData {
+  today: string;
+  goal: { wakeTime: string; bedTime: string; minutes: number };
+  nights: Night[];
+  summary: {
+    nights: number;
+    avgMinutes: number | null;
+    avgBedDelta: number | null;
+    avgWakeDelta: number | null;
+    metGoal: number;
+    debtMinutes: number;
+  };
+}
+
+export interface WaterData {
+  day: string;
+  goalMl: number;
+  totalMl: number;
+  remainingMl: number;
+  entries: { id: number; ml: number; at: string }[];
+  week: { day: string; ml: number }[];
+}
+
+// ---------- metas do ano ----------
+export type MissionKind = 'main' | 'side';
+
+export interface Goal {
+  id: number;
+  areaId: number;
+  /** missão principal a que esta secundária pertence (null = não ligada) */
+  parentId: number | null;
+  /** hobby a que esta secundária se liga (null = não ligada) */
+  activityId: number | null;
+  title: string;
+  notes: string | null;
+  kind: MissionKind;
+  dueDay: string | null;
+  done: boolean;
+  doneAt: string | null;
+  createdAt: string;
+}
+
+export interface GoalInput {
+  title: string;
+  areaId: number;
+  kind: MissionKind;
+  notes?: string | null;
+  dueDay?: string | null;
+  parentId?: number | null;
+  activityId?: number | null;
+}
+
+export interface GoalsData {
+  year: number;
+  goals: Goal[];
+  summary: { total: number; done: number; percent: number; byKind: Record<MissionKind, { total: number; done: number }> };
+}
+
+export interface RangeSummary {
+  days: number;
+  habits: { scheduled: number; completed: number; rate: number | null; seconds: number };
+  hobbiesSeconds: number;
+  slots: { planned: number; done: number; onTime: number; avgDelayMinutes: number | null };
+  sleep: { nights: number; avgMinutes: number | null; metGoal: number; debtMinutes: number; avgBedDelta: number | null; avgWakeDelta: number | null; goalMinutes: number };
+  water: { days: number; loggedDays: number; daysMet: number; avgMl: number; totalMl: number; goalMl: number };
+  todos: { done: number; onTime: number; late: number; overdueOpen: number; byList: { kind: string; done: number }[] };
+  missions: { done: number; main: number; side: number; xp: number };
+}
+
+export interface DayPoint {
+  day: string;
+  future: boolean;
+  scheduled: number;
+  completed: number;
+  seconds: number;
+  waterMl: number;
+  sleepMinutes: number | null;
+  todosDone: number;
+  missionsDone: number;
+}
+
+export interface Overview {
+  today: string;
+  from: string;
+  to: string;
+  previous: { from: string; to: string } | null;
+  summary: RangeSummary;
+  previousSummary: RangeSummary | null;
+  days: DayPoint[];
+  doneMissions: { id: number; title: string; kind: MissionKind; areaId: number; day: string }[];
+  slotsByHabit: { id: number; name: string; icon: string; color: ColorKey; planned: number; done: number; onTime: number; avgDelayMinutes: number | null }[];
+  year: { total: number; done: number; byKind: Record<MissionKind, { total: number; done: number }> };
+}
+
+export interface Scorecard {
+  today: string;
+  ranges: Record<'day' | 'week' | 'month', { from: string; to: string; summary: RangeSummary }>;
+}
+
+export interface ReportQuery {
+  period: ReportPeriod;
+  date?: string;
+  from?: string;
+  to?: string;
+}
+
+export interface PlayerProfile {
+  level: number;
+  title: string;
+  xp: number;
+  into: number;
+  span: number;
+  nextTitle: string | null;
+  coins: number;
+  spent: number;
+  today: number;
+  week: number;
+  last14: { day: string; xp: number }[];
+  byKind: { kind: string; label: string; xp: number; count: number }[];
+  rules: { kind: string; label: string; hint: string; xp: number }[];
+  recent: { day: string; kind: string; label: string; xp: number; count: number }[];
+}
+
+export interface Reward {
+  id: number;
+  name: string;
+  icon: string;
+  cost: number;
+  notes: string | null;
+}
+
+export interface RewardInput {
+  name: string;
+  icon: string;
+  cost: number;
+  notes?: string | null;
+}
+
+export interface Redemption {
+  id: number;
+  rewardId: number | null;
+  name: string;
+  icon: string;
+  cost: number;
+  createdAt: string;
+  usedAt: string | null;
+}
+
+export interface Shop {
+  coins: number;
+  max: number;
+  rewards: Reward[];
+  redemptions: Redemption[];
+}
+
+// ---------- saúde: medicamentos, vitaminas e tempo de tela ----------
+export type MedKind = 'medicine' | 'vitamin' | 'supplement';
+export type DoseState = 'taken' | 'skipped' | 'late' | 'due' | 'upcoming';
+
+export interface Med {
+  id: number;
+  name: string;
+  kind: MedKind;
+  dose: string | null;
+  times: string[];
+  weekdays: number[];
+  startDay: string;
+  endDay: string | null;
+  stock: number | null;
+  notes: string | null;
+  icon: string;
+  color: string;
+  active: boolean;
+  ended: boolean;
+  /** dias que o estoque ainda dura (null = sem controle ou dura até o fim do tratamento) */
+  stockDays: number | null;
+}
+
+export interface MedList {
+  today: string;
+  max: number;
+  meds: Med[];
+}
+
+export interface MedInput {
+  name: string;
+  kind: MedKind;
+  dose: string | null;
+  times: string[];
+  weekdays: number[];
+  startDay?: string;
+  endDay: string | null;
+  stock: number | null;
+  notes: string | null;
+  icon: string;
+  color: string;
+}
+
+export interface DoseItem {
+  medId: number;
+  name: string;
+  kind: MedKind;
+  dose: string | null;
+  icon: string;
+  color: string;
+  notes: string | null;
+  slot: number;
+  time: string;
+  total: number;
+  state: DoseState;
+  takenAt: string | null;
+}
+
+export interface MedDay {
+  date: string;
+  today: string;
+  doses: DoseItem[];
+  summary: { scheduled: number; taken: number; skipped: number; pending: number; late: number };
+  next: DoseItem | null;
+}
+
+export interface MedHistory {
+  from: string;
+  to: string;
+  today: string;
+  days: { day: string; scheduled: number; taken: number; skipped: number }[];
+  perMed: { medId: number; name: string; icon: string; color: string; scheduled: number; taken: number; rate: number | null }[];
+  summary: { scheduled: number; taken: number; rate: number | null };
+  streak: { best: number; current: number };
+}
+
+export interface ScreenApp {
+  name: string;
+  minutes: number;
+}
+
+export interface ScreenLog {
+  day: string;
+  minutes: number;
+  pickups: number | null;
+  apps: ScreenApp[];
+  goalMin: number;
+  under: boolean;
+}
+
+export interface ScreenData {
+  today: string;
+  goalMinutes: number;
+  from: string;
+  to: string;
+  days: string[];
+  logs: ScreenLog[];
+  summary: {
+    logged: number;
+    avg7: number | null;
+    avgPeriod: number | null;
+    underDays: number;
+    underRate: number | null;
+    best: { day: string; minutes: number } | null;
+    worst: { day: string; minutes: number } | null;
+    streak: { best: number; current: number };
+    topApps: ScreenApp[];
+  };
+}
+
+export interface ScreenInput {
+  day?: string;
+  minutes: number;
+  pickups: number | null;
+  apps: ScreenApp[] | null;
 }

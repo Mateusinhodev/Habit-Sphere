@@ -3,11 +3,12 @@ import { useTodoAction, useTodos } from '../api/hooks';
 import type { TodoKind, TodoList } from '../api/types';
 import { dueInfo, type Tone } from '../lib/todos';
 import { inputCls } from './ui';
+import { Icon } from './Icon';
 
 const KIND: Record<TodoKind, { icon: string; empty: string; hint: string }> = {
-  work: { icon: '💼', empty: 'Nenhuma tarefa de trabalho pendente.', hint: 'Nova tarefa de trabalho' },
-  personal: { icon: '🙂', empty: 'Nenhuma tarefa pessoal pendente.', hint: 'Nova tarefa pessoal' },
-  home: { icon: '🏠', empty: 'Nenhum afazer doméstico pendente.', hint: 'Ex.: lavar o banheiro' },
+  work: { icon: 'work', empty: 'Nenhuma tarefa de trabalho pendente.', hint: 'Nova tarefa de trabalho' },
+  personal: { icon: 'smile', empty: 'Nenhuma tarefa pessoal pendente.', hint: 'Nova tarefa pessoal' },
+  home: { icon: 'home', empty: 'Nenhum afazer doméstico pendente.', hint: 'Ex.: lavar o banheiro' },
 };
 
 const TONE: Record<Tone, string> = {
@@ -54,7 +55,7 @@ function ListCard({ list, today, act, tags }: { list: TodoList; today: string; a
       <header className="mb-3 flex items-start justify-between gap-2">
         <div className="min-w-0">
           <h3 className="font-display text-base font-semibold">
-            <span className="mr-1.5" aria-hidden>{k.icon}</span>
+            <Icon name={k.icon} size={18} className="mr-1.5 inline align-text-bottom" />
             {list.name}
           </h3>
           <p className="font-mono text-xs text-muted">
@@ -68,7 +69,7 @@ function ListCard({ list, today, act, tags }: { list: TodoList; today: string; a
           aria-label={`Fechar lista ${list.name}`}
           onClick={() => act.hide.mutate({ id: list.id, hidden: true })}
         >
-          ✕
+          <Icon name="close" size={15} />
         </button>
       </header>
 
@@ -87,7 +88,7 @@ function ListCard({ list, today, act, tags }: { list: TodoList; today: string; a
                   onClick={() => act.toggle.mutate({ id: i.id, done: true })}
                   className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border border-line bg-panel2 text-xs text-transparent hover:border-ok hover:text-ok"
                 >
-                  ✓
+                  <Icon name="check" size={13} />
                 </button>
                 <div className="min-w-0 flex-1">
                   <div className="break-words text-sm">{i.title}</div>
@@ -102,7 +103,7 @@ function ListCard({ list, today, act, tags }: { list: TodoList; today: string; a
                   title="Excluir tarefa"
                   onClick={() => act.remove.mutate({ id: i.id })}
                 >
-                  ✕
+                  <Icon name="close" size={14} />
                 </button>
               </li>
             );
@@ -113,7 +114,7 @@ function ListCard({ list, today, act, tags }: { list: TodoList; today: string; a
       <form onSubmit={submit} className="mt-auto space-y-2">
         <div className="flex gap-2">
           <input className={`${inputCls} !py-2 text-sm`} value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} placeholder={k.hint} aria-label={`Nova tarefa em ${list.name}`} />
-          <button className="shrink-0 rounded-lg bg-gold px-3 text-sm font-semibold text-[#1a1200] disabled:opacity-50" disabled={!title.trim() || act.add.isPending} aria-label="Adicionar tarefa">+</button>
+          <button className="shrink-0 rounded-lg bg-gold px-3 text-sm font-semibold text-on-gold disabled:opacity-50" disabled={!title.trim() || act.add.isPending} aria-label="Adicionar tarefa">+</button>
         </div>
         <div className="flex flex-wrap gap-2">
           <label className="flex min-w-0 flex-1 basis-32 items-center gap-2 text-xs text-muted">
@@ -182,7 +183,7 @@ export function TodoSection() {
             {closed.map((l) => (
               <li key={l.id}>
                 <button className="rounded-full border border-line bg-panel px-3.5 py-1.5 text-sm text-muted hover:text-ink" onClick={() => act.hide.mutate({ id: l.id, hidden: false })} aria-label={`Abrir lista ${l.name}`}>
-                  {KIND[l.kind].icon} {l.name}
+                  <Icon name={KIND[l.kind].icon} size={15} className="mr-1 inline align-text-bottom" /> {l.name}
                   {l.pending > 0 && <span className="ml-1.5 font-mono text-xs text-dim">{l.pending}</span>}
                   <span className="ml-2 text-xs underline">abrir</span>
                 </button>

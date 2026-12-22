@@ -2,7 +2,7 @@ import { FormEvent, useState } from 'react';
 import { ApiError } from '../api/client';
 import { useAreas, useDeleteHabit, useSaveHabit } from '../api/hooks';
 import type { Habit, HabitInput } from '../api/types';
-import { ICONS, WEEKDAY_ORDER, WEEKDAY_SHORT } from '../lib/palette';
+import { WEEKDAY_ORDER, WEEKDAY_SHORT } from '../lib/palette';
 import { btnGhost, btnPrimary, ConfirmDelete, ErrorNote, Field, IconPicker, inputCls, Modal } from './ui';
 import { AreaSelect } from './AreaSelect';
 
@@ -21,7 +21,7 @@ export function HabitForm({ habit, onClose, onManageAreas }: { habit?: Pick<Habi
   const areas = areaData?.areas ?? [];
   const [name, setName] = useState(habit?.name ?? '');
   const [areaId, setAreaId] = useState<number | null>(habit?.areaId ?? null);
-  const [icon, setIcon] = useState(habit?.icon ?? ICONS[0]);
+  const [icon, setIcon] = useState(habit?.icon ?? 'book');
   const [minMinutes, setMinMinutes] = useState(habit?.minMinutes ?? 30);
   const [weekdays, setWeekdays] = useState<number[]>(habit?.weekdays ?? [1, 2, 3, 4, 5]);
   // novo hábito começa com 1 vez ao dia às 08:00; hábitos antigos começam sem horário
@@ -82,7 +82,7 @@ export function HabitForm({ habit, onClose, onManageAreas }: { habit?: Pick<Habi
         </Field>
 
         <fieldset className="mb-4">
-          <legend className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted">Dias da semana</legend>
+          <legend className="mb-1.5 text-xs font-semibold text-muted">Dias da semana</legend>
           <div className="flex flex-wrap gap-1.5">
             {WEEKDAY_ORDER.map((d) => (
               <button type="button" key={d} onClick={() => toggleDay(d)} aria-pressed={weekdays.includes(d)} className={`h-10 w-12 rounded-lg border text-sm ${weekdays.includes(d) ? 'border-gold bg-gold/15 text-gold' : 'border-line bg-panel2 text-muted'}`}>
@@ -97,7 +97,7 @@ export function HabitForm({ habit, onClose, onManageAreas }: { habit?: Pick<Habi
         </fieldset>
 
         <fieldset className="mb-4">
-          <legend className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted">Vezes ao dia e horários</legend>
+          <legend className="mb-1.5 text-xs font-semibold text-muted">Vezes ao dia e horários</legend>
           <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Vezes ao dia">
             {[0, 1, 2, 3, 4, 5, 6].map((n) => (
               <button type="button" key={n} role="radio" aria-checked={times.length === n} onClick={() => setCount(n)} className={`rounded-lg border px-3 py-2 text-sm ${times.length === n ? 'border-gold bg-gold/15 text-gold' : 'border-line bg-panel2 text-muted'}`}>

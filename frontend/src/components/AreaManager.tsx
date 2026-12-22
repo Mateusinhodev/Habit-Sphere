@@ -2,13 +2,14 @@ import { FormEvent, useState } from 'react';
 import { ApiError } from '../api/client';
 import { useAreas, useDeleteArea, useSaveArea } from '../api/hooks';
 import type { Area, ColorKey } from '../api/types';
-import { COLOR_KEYS, COLOR_NAMES, COLORS } from '../lib/palette';
+import { COLOR_KEYS, COLOR_NAMES, COLORS, tone } from '../lib/palette';
 import { btnGhost, btnPrimary, ConfirmDelete, ErrorNote, Field, IconPicker, inputCls, Modal } from './ui';
+import { Icon } from './Icon';
 
 function AreaForm({ area, onDone }: { area: Area | null; onDone: () => void }) {
   const [name, setName] = useState(area?.name ?? '');
   const [color, setColor] = useState<ColorKey>(area?.color ?? 'sky');
-  const [icon, setIcon] = useState(area?.icon ?? '📚');
+  const [icon, setIcon] = useState(area?.icon ?? 'library');
   const [error, setError] = useState('');
   const save = useSaveArea();
   const del = useDeleteArea();
@@ -32,7 +33,7 @@ function AreaForm({ area, onDone }: { area: Area | null; onDone: () => void }) {
         <input className={inputCls} value={name} onChange={(e) => setName(e.target.value)} maxLength={40} required placeholder="Ex.: Esportes" />
       </Field>
       <fieldset className="mb-4">
-        <legend className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted">Cor da esfera</legend>
+        <legend className="mb-1.5 text-xs font-semibold text-muted">Cor da esfera</legend>
         <div className="flex flex-wrap gap-2">
           {COLOR_KEYS.map((c) => (
             <button type="button" key={c} onClick={() => setColor(c)} aria-pressed={color === c} aria-label={COLOR_NAMES[c]} title={COLOR_NAMES[c]} style={{ background: COLORS[c] }} className={`h-8 w-8 rounded-full ${color === c ? 'ring-2 ring-ink ring-offset-2 ring-offset-panel' : ''}`} />
@@ -83,16 +84,16 @@ export function AreaManager({ onClose }: { onClose: () => void }) {
         <AreaForm area={editing === 'new' ? null : editing} onDone={() => setEditing(null)} />
       ) : (
         <>
-          <p className="mb-4 text-sm text-muted">Cada área vira uma esfera no seu universo. Hábitos e atividades dentro dela a fazem crescer.</p>
+          <p className="mb-4 text-sm text-muted">Cada área vira uma esfera no seu universo. Hábitos e hobbies dentro dela a fazem crescer.</p>
           {isLoading && <p className="py-6 text-center text-sm text-muted">Carregando…</p>}
           <ul className="mb-5 flex flex-col gap-2">
             {areas.map((a) => (
               <li key={a.id} className="flex items-center gap-3 rounded-xl border border-line bg-panel2 px-3 py-2.5">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-lg" style={{ background: `${COLORS[a.color]}33` }} aria-hidden>{a.icon}</span>
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full" style={{ background: `${COLORS[a.color]}33`, color: tone(COLORS[a.color]) }} aria-hidden><Icon name={a.icon} size={18} /></span>
                 <div className="min-w-0 flex-1">
                   <div className="truncate font-semibold">{a.name}</div>
                   <div className="font-mono text-xs text-muted">
-                    {a.habitCount} {a.habitCount === 1 ? 'hábito' : 'hábitos'} · {a.activityCount} {a.activityCount === 1 ? 'atividade' : 'atividades'}
+                    {a.habitCount} {a.habitCount === 1 ? 'hábito' : 'hábitos'} · {a.activityCount} {a.activityCount === 1 ? 'hobby' : 'hobbies'}
                   </div>
                 </div>
                 <button className="rounded-lg border border-line px-3 py-1.5 text-sm text-muted hover:text-ink" onClick={() => setEditing(a)} aria-label={`Editar área ${a.name}`}>Editar</button>
