@@ -1,35 +1,48 @@
-import { NavLink, Outlet } from 'react-router-dom';
-import { useAuth } from '../store/auth';
+import { useEffect } from 'react';
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
+import { Icon } from './Icon';
+import { Logo } from './Logo';
 import { NotificationBell } from './NotificationBell';
+import { PlayerChip } from './PlayerChip';
+import { ThemeToggle } from './ThemeToggle';
 import { Toasts } from './ui';
+import { UserMenu } from './UserMenu';
 
 const links = [
-  { to: '/', label: 'Painel', end: true },
-  { to: '/universo', label: 'Universo' },
-  { to: '/relatorios', label: 'Relatórios' },
-  { to: '/conquistas', label: 'Conquistas' },
+  { to: '/', label: 'Painel', icon: 'home', end: true },
+  { to: '/rotina', label: 'Rotina', icon: 'clock' },
+  { to: '/missoes', label: 'Missões', icon: 'crown' },
+  { to: '/universo', label: 'Universo', icon: 'sparkles' },
+  { to: '/relatorios', label: 'Relatórios', icon: 'chart' },
+  { to: '/conquistas', label: 'Conquistas', icon: 'trophy' },
+  { to: '/jogador', label: 'Jogador', icon: 'shield' },
 ];
 
 export function Layout() {
-  const { user, logout } = useAuth();
+  const { pathname } = useLocation();
+  // no celular o menu rola de lado: mantém a aba atual à vista
+  useEffect(() => {
+    document.querySelector('nav[aria-label="Principal"] [aria-current="page"]')?.scrollIntoView({ inline: 'center', block: 'nearest' });
+  }, [pathname]);
+
   return (
-    <div className="mx-auto max-w-6xl px-4 pb-24 pt-6 sm:px-6">
-      <header className="mb-8 flex flex-wrap items-center justify-between gap-4 border-b border-line pb-5">
-        <div className="flex items-center gap-3">
-          <div className="h-8 w-8 rounded-full shadow-[0_0_18px_rgb(242_184_75/0.55)]" style={{ background: 'radial-gradient(circle at 32% 28%, #ffe9b8, #f2b84b 45%, #b5791f 100%)' }} aria-hidden />
-          <span className="font-display text-xl font-bold">Habit Sphere</span>
-        </div>
-        <nav className="order-3 flex w-full gap-1 overflow-x-auto rounded-xl border border-line bg-panel p-1 sm:order-none sm:w-auto" aria-label="Principal">
+    <div className="mx-auto max-w-7xl px-4 pb-24 pt-5 sm:px-6">
+      {/* até 1360px: logo e ferramentas em cima, menu embaixo; acima disso, tudo numa linha só */}
+      <header className="mb-8 flex flex-wrap items-center gap-x-4 gap-y-3 border-b border-line pb-4 min-[1360px]:flex-nowrap">
+        <Link to="/" aria-label="Habit Sphere, ir para o painel" className="shrink-0"><Logo /></Link>
+        <nav aria-label="Principal" className="order-last flex w-full gap-1 overflow-x-auto rounded-xl border border-line bg-panel p-1 [scrollbar-width:none] min-[1360px]:order-none min-[1360px]:mx-auto min-[1360px]:w-auto [&::-webkit-scrollbar]:hidden">
           {links.map((l) => (
-            <NavLink key={l.to} to={l.to} end={l.end} className={({ isActive }) => `whitespace-nowrap rounded-lg px-4 py-2 text-sm font-semibold transition ${isActive ? 'bg-panel3 text-ink' : 'text-muted hover:text-ink'}`}>
+            <NavLink key={l.to} to={l.to} end={l.end} className={({ isActive }) => `flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-2 text-sm font-semibold transition ${isActive ? 'bg-panel3 text-ink shadow-[inset_0_-2px_0_var(--color-gold)]' : 'text-muted hover:text-ink'}`}>
+              <Icon name={l.icon} size={15} className="min-[1360px]:hidden" />
               {l.label}
             </NavLink>
           ))}
         </nav>
-        <div className="flex items-center gap-3 text-sm">
+        <div className="ml-auto flex shrink-0 items-center gap-2 min-[1360px]:ml-0">
+          <PlayerChip />
+          <ThemeToggle />
           <NotificationBell />
-          <span className="hidden text-muted sm:inline">{user?.name}</span>
-          <button onClick={logout} className="rounded-lg border border-line px-3 py-1.5 text-muted hover:text-ink">Sair</button>
+          <UserMenu />
         </div>
       </header>
       <main>

@@ -2,6 +2,7 @@ import { FormEvent, useState } from 'react';
 import { Navigate } from 'react-router-dom';
 import { api, ApiError } from '../api/client';
 import type { User } from '../api/types';
+import { LogoMark } from '../components/Logo';
 import { btnPrimary, ErrorNote, Field, inputCls } from '../components/ui';
 import { useAuth } from '../store/auth';
 
@@ -37,7 +38,7 @@ export function AuthPage() {
   return (
     <div className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-6 py-12">
       <div className="mb-8 flex items-center gap-3">
-        <div className="h-10 w-10 rounded-full shadow-[0_0_22px_rgb(242_184_75/0.55)]" style={{ background: 'radial-gradient(circle at 32% 28%, #ffe9b8, #f2b84b 45%, #b5791f 100%)' }} aria-hidden />
+        <LogoMark size={56} />
         <div>
           <h1 className="font-display text-2xl font-bold">Habit Sphere</h1>
           <p className="text-sm text-muted">Cada hábito vira uma esfera. Quanto mais você investe, mais ela cresce.</p>

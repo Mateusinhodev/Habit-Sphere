@@ -1,21 +1,62 @@
 @import 'tailwindcss';
 
+/*
+ * Paleta "Calabouço e ouro": noite violeta, ouro de recompensa e violeta de poder.
+ * As cores são variáveis para que o tema claro só precise trocar os valores (veja html[data-theme='light']).
+ */
 @theme {
-  --color-bg: #080a16;
-  --color-bg2: #0c1024;
-  --color-panel: #131832;
-  --color-panel2: #1b2246;
-  --color-panel3: #202a52;
-  --color-line: rgb(140 150 200 / 0.16);
-  --color-ink: #f1f0fa;
-  --color-muted: #9298b8;
-  --color-dim: #6a7096;
-  --color-gold: #f2b84b;
+  --color-bg: #0c0919;
+  --color-bg2: #120c27;
+  --color-panel: #1a1337;
+  --color-panel2: #241a4b;
+  --color-panel3: #31245f;
+  --color-line: rgb(150 122 255 / 0.24);
+  --color-ink: #f5f1ff;
+  --color-muted: #b9b0e0;
+  --color-dim: #9189c0;
+  --color-gold: #ffc247;
+  --color-gold-soft: #ffe08a;
+  --color-violet: #9b7bff;
   --color-ok: #6ee7b7;
-  --color-danger: #ff7a7a;
-  --font-display: 'Space Grotesk', system-ui, sans-serif;
-  --font-sans: 'Inter', system-ui, sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  --color-danger: #ff7391;
+  --color-on-gold: #1d1300;
+  --color-on-danger: #2b0010;
+  --font-display: 'Chakra Petch', system-ui, sans-serif;
+  --font-sans: 'Figtree', system-ui, sans-serif;
+  --font-mono: 'Chakra Petch', ui-monospace, monospace;
+}
+
+/* Tema claro: lavanda e papel branco, com o ouro escurecido para manter contraste. */
+html[data-theme='light'] {
+  --color-bg: #f3f0fb;
+  --color-bg2: #e9e3f7;
+  --color-panel: #ffffff;
+  --color-panel2: #f2eefc;
+  --color-panel3: #e3dbf8;
+  --color-line: rgb(80 54 160 / 0.2);
+  --color-ink: #1c1440;
+  --color-muted: #52477c;
+  --color-dim: #6c6298;
+  --color-gold: #a86100;
+  --color-gold-soft: #d98a00;
+  --color-violet: #6a43e0;
+  --color-ok: #0c7d56;
+  --color-danger: #c81f45;
+  --color-on-gold: #ffffff;
+  --color-on-danger: #ffffff;
+}
+
+:root {
+  --text-mix: 100%;
+  --hl: rgb(255 255 255 / 0.06);
+  --shadow: rgb(0 0 0 / 0.65);
+  color-scheme: dark;
+}
+html[data-theme='light'] {
+  --text-mix: 58%;
+  --hl: rgb(255 255 255 / 1);
+  --shadow: rgb(70 44 150 / 0.3);
+  color-scheme: light;
 }
 
 html {
@@ -33,11 +74,25 @@ body {
   font-family: var(--font-sans);
   color: var(--color-ink);
   background:
-    radial-gradient(ellipse 90% 60% at 15% -10%, rgb(96 165 250 / 0.14), transparent 60%),
-    radial-gradient(ellipse 70% 50% at 100% 0%, rgb(167 139 250 / 0.12), transparent 55%),
+    radial-gradient(ellipse 80% 55% at 12% -8%, rgb(139 92 246 / 0.26), transparent 62%),
+    radial-gradient(ellipse 60% 45% at 100% 0%, rgb(255 194 71 / 0.1), transparent 58%),
+    radial-gradient(ellipse 70% 50% at 50% 115%, rgb(139 92 246 / 0.14), transparent 60%),
     linear-gradient(180deg, var(--color-bg) 0%, var(--color-bg2) 100%);
   background-attachment: fixed;
   -webkit-font-smoothing: antialiased;
+}
+html[data-theme='light'] body {
+  background:
+    radial-gradient(ellipse 80% 55% at 12% -8%, rgb(139 92 246 / 0.2), transparent 62%),
+    radial-gradient(ellipse 60% 45% at 100% 0%, rgb(255 194 71 / 0.22), transparent 58%),
+    linear-gradient(180deg, var(--color-bg) 0%, var(--color-bg2) 100%);
+  background-attachment: fixed;
+}
+
+/* números de painel de jogo: largura fixa para não "pular" quando mudam */
+.font-mono,
+.font-display {
+  font-variant-numeric: tabular-nums;
 }
 
 :focus-visible {
@@ -51,6 +106,41 @@ button {
 button:disabled {
   cursor: not-allowed;
   opacity: 0.5;
+}
+
+/* cartões ganham borda de luz no topo e sombra com a cor do tema: parecem "forjados", não chapados */
+.bg-panel.border {
+  box-shadow:
+    inset 0 1px 0 var(--hl),
+    0 14px 32px -20px var(--shadow);
+}
+
+/* abas e itens de navegação ativos recebem a faixa dourada */
+[role='tab'][aria-selected='true'] {
+  box-shadow: inset 0 -2px 0 var(--color-gold);
+}
+
+/* barras de progresso douradas: degradê e brilho (só no escuro) */
+.bg-gold.rounded-full {
+  background-image: linear-gradient(90deg, var(--color-gold), var(--color-gold-soft));
+}
+html:not([data-theme='light']) .h-full.bg-gold.rounded-full {
+  box-shadow: 0 0 12px rgb(255 194 71 / 0.45);
+}
+
+/* painéis de "espaço" (universo e mapa de missões) ficam escuros nos dois temas */
+.space-panel {
+  --color-ink: #f5f1ff;
+  --color-muted: #b9b0e0;
+  --color-dim: #9189c0;
+  --color-line: rgb(150 122 255 / 0.24);
+  --text-mix: 100%;
+  color: var(--color-ink);
+  background:
+    radial-gradient(ellipse 70% 60% at 50% 40%, rgb(120 90 220 / 0.22), transparent 70%),
+    #0f0a24;
+  border: 1px solid rgb(150 122 255 / 0.28);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06), 0 14px 32px -20px rgb(40 20 110 / 0.6);
 }
 
 /* esferas respiram suavemente; desligado para quem prefere menos movimento */
@@ -68,9 +158,24 @@ button:disabled {
   transform-origin: center;
   animation: breathe 6s ease-in-out infinite;
 }
+/* o raio da logo dá um clarão curto ao passar o mouse */
+@keyframes zap {
+  0%,
+  100% {
+    filter: drop-shadow(0 0 3px rgb(255 194 71 / 0.6));
+  }
+  40% {
+    filter: drop-shadow(0 0 9px rgb(255 224 138 / 1));
+  }
+}
+.logo-bolt:hover .logo-bolt-shape,
+a:hover .logo-bolt .logo-bolt-shape {
+  animation: zap 0.7s ease-out;
+}
 @media (prefers-reduced-motion: reduce) {
-  .orb-breathe {
-    animation: none;
+  .orb-breathe,
+  .logo-bolt .logo-bolt-shape {
+    animation: none !important;
   }
   * {
     transition-duration: 0.01ms !important;
