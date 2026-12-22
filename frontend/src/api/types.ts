@@ -29,6 +29,8 @@ export interface HabitInput {
   icon: string;
   minMinutes: number;
   weekdays: number[];
+  /** horários do dia ('HH:MM'); a quantidade é o número de vezes ao dia. Vazio = sem horário */
+  times: string[];
 }
 
 export interface Habit extends HabitInput {
@@ -62,6 +64,9 @@ export interface DashboardHabit {
   icon: string;
   minMinutes: number;
   weekdays: number[];
+  times: string[];
+  /** vezes praticadas hoje (sessões com pelo menos 1 min) */
+  timesDone: number;
   scheduledToday: boolean;
   seconds: number;
   goalSeconds: number;

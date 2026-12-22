@@ -15,6 +15,12 @@ export async function getDashboard(user: AuthUser) {
   const running = active[0] ?? null;
   const runningElapsed = running ? Math.max(0, Math.floor((now.getTime() - new Date(running.started_at).getTime()) / 1000)) : 0;
   const todayWeekday = weekday(stats.today);
+  // vezes em que o hábito foi praticado hoje (sessões iniciadas hoje, em andamento ou com pelo menos 1 min)
+  const sessionRows = await q<{ habit_id: number; n: number }>(
+    'SELECT habit_id, COUNT(*) n FROM habit_sessions WHERE user_id=? AND day=? AND habit_id IS NOT NULL AND (ended_at IS NULL OR seconds>=60) GROUP BY habit_id',
+    [user.id, stats.today],
+  );
+  const timesDoneBy = new Map(sessionRows.map((r) => [r.habit_id, Number(r.n)]));
 
   const habits = stats.habits.map((hs) => {
     const isRunning = running?.habit_id === hs.habit.id;
@@ -35,6 +41,8 @@ export async function getDashboard(user: AuthUser) {
       icon: hs.habit.icon,
       minMinutes: hs.habit.minMinutes,
       weekdays: hs.habit.weekdays,
+      times: hs.habit.times,
+      timesDone: timesDoneBy.get(hs.habit.id) ?? 0,
       scheduledToday,
       seconds,
       goalSeconds,

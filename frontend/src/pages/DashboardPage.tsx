@@ -7,6 +7,7 @@ import { HabitForm } from '../components/HabitForm';
 import { TodoSection } from '../components/TodoSection';
 import { ManualForm, type ManualTarget } from '../components/ManualForm';
 import { btnGhost, btnPrimary, Spinner, useNow } from '../components/ui';
+import { nextSlot } from '../lib/habitAlerts';
 import { formatClock, formatDuration, longDate } from '../lib/format';
 import { COLORS } from '../lib/palette';
 import { useAuth } from '../store/auth';
@@ -47,6 +48,14 @@ function HabitRow({ h, fetchedAt, onManual, onEdit }: { h: DashboardHabit; fetch
           {h.areaName} · meta {formatDuration(h.goalSeconds)} · {h.streak > 0 ? `${h.streak} ${h.streak === 1 ? 'dia seguido' : 'dias seguidos'}` : 'sem sequência'}
           {!h.scheduledToday && ' · folga hoje'}
         </div>
+        {h.times.length > 0 && (
+          <div className="mt-0.5 font-mono text-xs text-muted">
+            <span aria-hidden>⏰ </span>
+            {h.times.join(' · ')}
+            {h.scheduledToday && ` · ${Math.min(h.timesDone, h.times.length)}/${h.times.length} ${h.times.length === 1 ? 'vez' : 'vezes'} hoje`}
+            {nextSlot(h) && <span className="text-gold"> · próxima {nextSlot(h)}</span>}
+          </div>
+        )}
       </div>
       <div className="w-full sm:w-44">
         <div className="h-1.5 overflow-hidden rounded-full bg-panel2" role="progressbar" aria-valuenow={Math.round(progress * 100)} aria-valuemin={0} aria-valuemax={100} aria-label={`Progresso de ${h.name}`}>

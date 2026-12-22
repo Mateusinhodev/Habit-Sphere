@@ -63,10 +63,18 @@ async function main() {
   await createDefaultAreas(userId);
   const areaId = async (name: string) => ((await pool.query('SELECT id FROM areas WHERE user_id=? AND name=?', [userId, name])) as any)[0][0].id as number;
 
+  // horários de exemplo (vezes ao dia = quantidade de horários)
+  const timesByHabit: Record<string, string[]> = {
+    Leitura: ['21:00'],
+    'Estudo para concurso': ['08:00', '19:30'],
+    Academia: ['18:00'],
+    Meditação: ['07:00'],
+  };
   for (const plan of plans) {
+    const times = timesByHabit[plan.name];
     const [h]: any = await pool.query(
-      'INSERT INTO habits (user_id,area_id,name,icon,min_minutes,weekdays,created_at) VALUES (?,?,?,?,?,?,?)',
-      [userId, await areaId(plan.area), plan.name, plan.icon, plan.min, JSON.stringify(plan.weekdays), created],
+      'INSERT INTO habits (user_id,area_id,name,icon,min_minutes,weekdays,times,created_at) VALUES (?,?,?,?,?,?,?,?)',
+      [userId, await areaId(plan.area), plan.name, plan.icon, plan.min, JSON.stringify(plan.weekdays), times ? JSON.stringify(times) : null, created],
     );
     const habitId = h.insertId as number;
     const goal = plan.min * 60;

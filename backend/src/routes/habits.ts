@@ -21,6 +21,12 @@ export const habitSchema = z.object({
     .array(z.number().int().min(0).max(6))
     .min(1, 'escolha pelo menos um dia')
     .transform((d) => [...new Set(d)].sort((a, b) => a - b)),
+  // horários do dia ('HH:MM'): a quantidade é o número de vezes ao dia. null/vazio = sem horário
+  times: z
+    .array(z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'horário inválido'))
+    .max(6, 'no máximo 6 vezes ao dia')
+    .nullish()
+    .transform((t) => (t && t.length ? [...new Set(t)].sort() : null)),
 });
 
 export const manualSchema = z.object({
@@ -51,13 +57,14 @@ habitsRouter.post('/', async (req, res) => {
   if (n >= MAX_ACTIVE_HABITS) {
     throw new HttpError(409, 'HABIT_LIMIT', `Você já tem ${MAX_ACTIVE_HABITS} hábitos ativos. Exclua um para criar outro.`);
   }
-  const r = await exec('INSERT INTO habits (user_id,area_id,name,icon,min_minutes,weekdays) VALUES (?,?,?,?,?,?)', [
+  const r = await exec('INSERT INTO habits (user_id,area_id,name,icon,min_minutes,weekdays,times) VALUES (?,?,?,?,?,?,?)', [
     user.id,
     body.areaId,
     body.name,
     body.icon,
     body.minMinutes,
     JSON.stringify(body.weekdays),
+    body.times ? JSON.stringify(body.times) : null,
   ]);
   await invalidate(user.id);
   res.status(201).json({ habit: (await loadHabits(user)).find((h) => h.id === r.insertId) });
@@ -79,6 +86,7 @@ habitsRouter.patch('/:id', async (req, res) => {
     if (v !== undefined) (sets.push(`${col}=?`), params.push(v));
   }
   if (body.weekdays) (sets.push('weekdays=?'), params.push(JSON.stringify(body.weekdays)));
+  if ('times' in req.body) (sets.push('times=?'), params.push(body.times ? JSON.stringify(body.times) : null));
   if (sets.length) await exec(`UPDATE habits SET ${sets.join(', ')} WHERE id=?`, [...params, id]);
 
   // nova meta vale a partir de hoje; dias anteriores mantêm a meta da época

@@ -23,6 +23,8 @@ export interface Habit {
   icon: string;
   minMinutes: number;
   weekdays: number[];
+  /** horários do dia ('HH:MM', ordenados); vazio = sem horário. Quantidade = vezes ao dia. */
+  times: string[];
   createdAt: string;
   createdDay: string;
 }
@@ -92,6 +94,7 @@ interface HabitSqlRow {
   icon: string;
   min_minutes: number;
   weekdays: number[] | string;
+  times: string[] | string | null;
   created_at: Date;
 }
 
@@ -106,6 +109,7 @@ export function toHabit(r: HabitSqlRow, tz: string): Habit {
     icon: r.icon,
     minMinutes: r.min_minutes,
     weekdays,
+    times: typeof r.times === 'string' ? (JSON.parse(r.times) as string[]) : (r.times ?? []),
     createdAt: new Date(r.created_at).toISOString(),
     createdDay: localDate(new Date(r.created_at), tz),
   };
@@ -113,7 +117,7 @@ export function toHabit(r: HabitSqlRow, tz: string): Habit {
 
 export async function loadHabits(user: AuthUser): Promise<Habit[]> {
   const rows = await q<HabitSqlRow>(
-    `SELECT h.id, h.name, h.area_id, a.name AS area_name, a.color, h.icon, h.min_minutes, h.weekdays, h.created_at
+    `SELECT h.id, h.name, h.area_id, a.name AS area_name, a.color, h.icon, h.min_minutes, h.weekdays, h.times, h.created_at
        FROM habits h JOIN areas a ON a.id = h.area_id
       WHERE h.user_id=? AND h.archived_at IS NULL ORDER BY h.id`,
     [user.id],
