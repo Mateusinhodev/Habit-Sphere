@@ -1,25 +1,46 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useTodos } from '../api/hooks';
-import { alertText, collectAlerts, notifyDeadlines, type Alert } from '../lib/todos';
+import { useDashboard, useTodos } from '../api/hooks';
+import { notifyOnce, type Notice } from '../lib/browserNotify';
+import { dueHabitSlots, nowHHMM } from '../lib/habitAlerts';
+import { alertText, collectAlerts, type Alert } from '../lib/todos';
+import { useAuth } from '../store/auth';
 
 const supported = typeof Notification !== 'undefined';
 const TITLES = { late: 'Atrasadas', today: 'Vencem hoje', tomorrow: 'Vencem amanhã' } as const;
 const TONE = { late: 'text-danger', today: 'text-gold', tomorrow: 'text-muted' } as const;
 
 export function NotificationBell() {
-  const { data } = useTodos();
+  const { data: todos } = useTodos();
+  const { data: dash } = useDashboard();
+  const tz = useAuth((s) => s.user?.timezone) ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
   const [open, setOpen] = useState(false);
+  const [tick, setTick] = useState(0); // reavalia os horários dos hábitos a cada 30 s
   const [perm, setPerm] = useState<NotificationPermission | 'unsupported'>(supported ? Notification.permission : 'unsupported');
   const box = useRef<HTMLDivElement>(null);
-  const alerts = collectAlerts(data);
-  const badge = alerts.filter((a) => a.state !== 'tomorrow').length;
 
-  // avisos do navegador: valem enquanto o Habit Sphere estiver aberto (a lista é atualizada a cada minuto)
   useEffect(() => {
-    if (data) notifyDeadlines(data.date, alerts);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, perm]);
+    const id = setInterval(() => setTick((t) => t + 1), 30_000);
+    return () => clearInterval(id);
+  }, []);
+
+  const alerts = useMemo(() => collectAlerts(todos), [todos]);
+  const habitDue = useMemo(() => (dash ? dueHabitSlots(dash.habits, nowHHMM(tz)) : []), [dash, tz, tick]);
+  const badge = alerts.filter((a) => a.state !== 'tomorrow').length + habitDue.length;
+
+  // avisos do navegador: valem enquanto o Habit Sphere estiver aberto (dados atualizados a cada minuto)
+  useEffect(() => {
+    const notices: Notice[] = [
+      ...habitDue.map((h) => ({
+        key: `h|${h.habit.id}|${h.slot}`,
+        title: `${h.habit.icon} ${h.habit.name}`,
+        body: `Hora do hábito (${h.time}) · meta de ${h.habit.minMinutes} min${h.habit.times.length > 1 ? ` · vez ${h.slot} de ${h.habit.times.length}` : ''}`,
+      })),
+      ...alerts.map((a) => ({ key: `t|${a.item.id}|${a.state}`, title: a.item.title, body: `${alertText(a)} · ${a.list.kind === 'work' && a.item.tag ? a.item.tag : a.list.name}` })),
+    ];
+    const date = dash?.date ?? todos?.date;
+    if (date) notifyOnce(date, notices);
+  }, [habitDue, alerts, dash?.date, todos?.date, perm]);
 
   useEffect(() => {
     if (!open) return;
@@ -32,6 +53,7 @@ export function NotificationBell() {
 
   const enable = () => Notification.requestPermission().then(setPerm);
   const groups = (['late', 'today', 'tomorrow'] as const).map((s) => [s, alerts.filter((a) => a.state === s)] as [Alert['state'], Alert[]]);
+  const empty = alerts.length === 0 && habitDue.length === 0;
 
   return (
     <div className="relative" ref={box}>
@@ -39,7 +61,7 @@ export function NotificationBell() {
         onClick={() => setOpen((o) => !o)}
         aria-haspopup="true"
         aria-expanded={open}
-        aria-label={badge ? `Avisos de prazo: ${badge} pendentes` : 'Avisos de prazo'}
+        aria-label={badge ? `Avisos: ${badge} pendentes` : 'Avisos'}
         className="relative h-9 w-9 rounded-lg border border-line text-muted hover:text-ink"
       >
         <span aria-hidden>🔔</span>
@@ -49,16 +71,34 @@ export function NotificationBell() {
       </button>
 
       {open && (
-        <div role="dialog" aria-label="Avisos de prazo" className="absolute right-0 z-40 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-2xl border border-line bg-panel p-4 shadow-2xl">
-          <h2 className="mb-3 font-display text-sm font-semibold">Prazos das tarefas</h2>
-          {alerts.length === 0 ? (
-            <p className="py-3 text-sm text-muted">Nenhuma tarefa atrasada ou vencendo hoje ou amanhã. 🎉</p>
+        <div role="dialog" aria-label="Avisos" className="absolute right-0 z-40 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-2xl border border-line bg-panel p-4 shadow-2xl">
+          <h2 className="mb-3 font-display text-sm font-semibold">Avisos</h2>
+          {empty ? (
+            <p className="py-3 text-sm text-muted">Nenhum hábito na hora e nenhuma tarefa atrasada ou vencendo hoje ou amanhã. 🎉</p>
           ) : (
             <div className="max-h-72 space-y-3 overflow-y-auto">
+              {habitDue.length > 0 && (
+                <section>
+                  <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-gold">Hábitos na hora ({habitDue.length})</h3>
+                  <ul className="space-y-1">
+                    {habitDue.map((h) => (
+                      <li key={h.habit.id} className="rounded-lg bg-panel2 px-3 py-2 text-sm">
+                        <div className="break-words">
+                          <span aria-hidden>{h.habit.icon} </span>
+                          {h.habit.name}
+                        </div>
+                        <div className="font-mono text-xs text-muted">
+                          Previsto às {h.time} · {h.habit.timesDone}/{h.habit.times.length} {h.habit.times.length === 1 ? 'vez' : 'vezes'} hoje
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
               {groups.map(([state, list]) =>
                 list.length ? (
                   <section key={state}>
-                    <h3 className={`mb-1 text-xs font-semibold uppercase tracking-wide ${TONE[state]}`}>{TITLES[state]} ({list.length})</h3>
+                    <h3 className={`mb-1 text-xs font-semibold uppercase tracking-wide ${TONE[state]}`}>Tarefas · {TITLES[state]} ({list.length})</h3>
                     <ul className="space-y-1">
                       {list.map((a) => (
                         <li key={a.item.id} className="rounded-lg bg-panel2 px-3 py-2 text-sm">
@@ -81,8 +121,8 @@ export function NotificationBell() {
             )}
             {perm === 'granted' && <p>Avisos do navegador ativados. Eles aparecem enquanto o Habit Sphere estiver aberto em alguma aba.</p>}
             {perm === 'denied' && <p>Os avisos estão bloqueados neste navegador. Libere nas permissões do site para recebê-los.</p>}
-            {perm === 'unsupported' && <p>Este navegador não oferece avisos do sistema. Os prazos aparecem aqui no sino.</p>}
-            <Link to="/" onClick={() => setOpen(false)} className="mt-2 inline-block underline">Ver afazeres</Link>
+            {perm === 'unsupported' && <p>Este navegador não oferece avisos do sistema. Os lembretes aparecem aqui no sino.</p>}
+            <Link to="/" onClick={() => setOpen(false)} className="mt-2 inline-block underline">Ir para o Painel</Link>
           </div>
         </div>
       )}
