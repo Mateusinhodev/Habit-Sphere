@@ -1,10 +1,10 @@
 import { q } from '../db';
 import type { AuthUser } from '../middleware/auth';
 import { addDays, eachDay, localDate, startOfWeek, weekday } from '../domain/dates';
-import { computeStreaks, Streaks } from '../domain/streak';
+import { computeOverallStreak, computeStreaks, Streaks } from '../domain/streak';
 import { growth } from '../domain/growth';
 import type { AchievementStats } from '../domain/achievements';
-import { ACTIVE_MIN_SECONDS, AreaStats, buildAreaStats } from './areaStats';
+import { AreaStats, buildAreaStats } from './areaStats';
 
 export interface Area {
   id: number;
@@ -241,15 +241,11 @@ export async function loadUserStats(user: AuthUser, now = new Date()): Promise<U
   const habitArea = new Map(habitAreaRows.map((r) => [r.id, r.area_id]));
 
   const completedSets = new Map<number, Set<string>>();
-  const anyDone = new Set<string>();
   for (const [habitId, rows] of daysByHabit) {
     const set = new Set<string>();
-    for (const r of rows) if (r.completed) (set.add(r.day), anyDone.add(r.day));
+    for (const r of rows) if (r.completed) set.add(r.day);
     completedSets.set(habitId, set);
   }
-
-  // dias de atividade (>= 10 min) também contam como "dia ativo" na sequência geral
-  for (const rows of activityDays.values()) for (const r of rows) if (r.seconds >= ACTIVE_MIN_SECONDS) anyDone.add(r.day);
 
   const stats = habits.map((h) => buildHabitStats(h, daysByHabit.get(h.id) ?? [], today));
   const areas = areaList.map((area) =>
@@ -262,10 +258,11 @@ export async function loadUserStats(user: AuthUser, now = new Date()): Promise<U
       today,
     }),
   );
-  const firstDay = [...anyDone].sort()[0];
-  const overall = firstDay
-    ? computeStreaks(anyDone, [0, 1, 2, 3, 4, 5, 6], firstDay, today)
-    : { current: 0, best: 0 };
+  // sequência geral: todos os hábitos agendados do dia concluídos (atividades avulsas não contam)
+  const overall = computeOverallStreak(
+    habits.map((h) => ({ createdDay: h.createdDay, weekdays: h.weekdays, completed: completedSets.get(h.id) ?? new Set<string>() })),
+    today,
+  );
 
   return { today, habits: stats, daysByHabit, completedSets, habitArea, activities, activityDays, areas, overall };
 }

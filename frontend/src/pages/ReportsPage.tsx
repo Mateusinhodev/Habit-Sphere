@@ -65,7 +65,7 @@ export function ReportsPage() {
             {[
               [formatDuration(data.totals.totalSeconds), 'Tempo investido'],
               [pct(data.totals.completionRate), 'Conclusão no período'],
-              [String(data.totals.currentStreak), 'Dias ativos seguidos'],
+              [String(data.totals.currentStreak), 'Dias seguidos com 100% dos hábitos'],
               [String(data.totals.bestStreak), 'Melhor sequência histórica'],
             ].map(([v, l]) => (
               <div key={l} className="rounded-2xl border border-line bg-panel p-4">

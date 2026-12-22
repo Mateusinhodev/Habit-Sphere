@@ -1,7 +1,6 @@
 import { q } from '../db';
 import type { AuthUser } from '../middleware/auth';
 import { addDays, eachDay, monthRange, startOfWeek, weekday } from '../domain/dates';
-import { computeStreaks } from '../domain/streak';
 import { DayRow, HabitStats, loadUserStats } from './stats';
 
 export type HabitStatus = 'done' | 'running' | 'partial' | 'pending' | 'rest';
@@ -208,12 +207,6 @@ export async function getReport(user: AuthUser, period: ReportPeriod, anchorDay?
   const scheduledTotal = perHabit.reduce((s, h) => s + h.scheduledDays, 0);
   const completedTotal = perHabit.reduce((s, h) => s + Math.min(h.completedDays, h.scheduledDays), 0);
 
-  // melhor sequência histórica geral (qualquer hábito concluído no dia)
-  const anyDone = new Set<string>();
-  for (const set of stats.completedSets.values()) for (const d of set) anyDone.add(d);
-  const first = [...anyDone].sort()[0];
-  const bestOverall = first ? computeStreaks(anyDone, [0, 1, 2, 3, 4, 5, 6], first, stats.today).best : 0;
-
   return {
     period,
     today: stats.today,
@@ -223,7 +216,7 @@ export async function getReport(user: AuthUser, period: ReportPeriod, anchorDay?
       totalSeconds,
       completionRate: scheduledTotal ? completedTotal / scheduledTotal : null,
       currentStreak: stats.overall.current,
-      bestStreak: bestOverall,
+      bestStreak: stats.overall.best,
     },
     habits: perHabit,
     areas: perArea,

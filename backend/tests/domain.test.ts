@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { addDays, eachDay, localDate, monthRange, startOfWeek, weekday } from '../src/domain/dates';
-import { computeStreaks } from '../src/domain/streak';
+import { computeOverallStreak, computeStreaks } from '../src/domain/streak';
 import { growth } from '../src/domain/growth';
 import { evaluateAchievements } from '../src/domain/achievements';
 
@@ -115,5 +115,28 @@ describe('áreas', () => {
     const fresh = buildAreaStats({ area, habits: [], activities: [], habitDays: [], activityDays: days, today: '2026-11-05' });
     expect(idle.trend).toBe('shrinking');
     expect(idle.score).toBeLessThan(fresh.score);
+  });
+});
+
+describe('sequência geral', () => {
+  const mk = (createdDay: string, weekdays: number[], days: string[]) => ({ createdDay, weekdays, completed: new Set(days) });
+  it('só conta o dia com 100% dos hábitos agendados', () => {
+    // 2026-12-14 é segunda
+    const a = mk('2026-12-14', [0, 1, 2, 3, 4, 5, 6], ['2026-12-14', '2026-12-15', '2026-12-16']);
+    const b = mk('2026-12-14', [0, 1, 2, 3, 4, 5, 6], ['2026-12-14', '2026-12-16']);
+    expect(computeOverallStreak([a, b], '2026-12-16')).toEqual({ current: 1, best: 1 });
+  });
+  it('hoje incompleto não quebra, mas também não soma', () => {
+    const a = mk('2026-12-14', [0, 1, 2, 3, 4, 5, 6], ['2026-12-14', '2026-12-15']);
+    expect(computeOverallStreak([a], '2026-12-16')).toEqual({ current: 2, best: 2 });
+  });
+  it('dia sem hábito agendado é neutro', () => {
+    // hábito só em dias úteis: fim de semana não quebra
+    const a = mk('2026-12-14', [1, 2, 3, 4, 5], ['2026-12-18', '2026-12-21']);
+    const b = mk('2026-12-14', [1, 2, 3, 4, 5], ['2026-12-18', '2026-12-21']);
+    expect(computeOverallStreak([a, b], '2026-12-21').current).toBe(2);
+  });
+  it('sem hábitos não há sequência', () => {
+    expect(computeOverallStreak([], '2026-12-16')).toEqual({ current: 0, best: 0 });
   });
 });
