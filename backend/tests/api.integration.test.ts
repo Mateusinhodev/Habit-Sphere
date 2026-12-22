@@ -12,6 +12,8 @@ describe.skipIf(!enabled)('API (integração)', () => {
   const stamp = Date.now();
   const emailA = `teste+a${stamp}@example.com`;
   const emailB = `teste+b${stamp}@example.com`;
+  const emailC = `teste+c${stamp}@example.com`;
+  const emailD = `teste+d${stamp}@example.com`;
   let tokenA = '';
   let tokenB = '';
 
@@ -39,7 +41,7 @@ describe.skipIf(!enabled)('API (integração)', () => {
 
   afterAll(async () => {
     server?.close();
-    await pool?.query('DELETE FROM users WHERE email IN (?, ?)', [emailA, emailB]);
+    await pool?.query('DELETE FROM users WHERE email IN (?, ?, ?, ?)', [emailA, emailB, emailC, emailD]);
     await pool?.end();
     (await import('../src/cache')).closeCache();
   });
@@ -176,7 +178,7 @@ describe.skipIf(!enabled)('API (integração)', () => {
       expect(r.areas.find((a: any) => a.name === 'Esportes').totalSeconds).toBeGreaterThanOrEqual(120 * 60);
       expect(r.totals.totalSeconds).toBeGreaterThanOrEqual((35 + 50 + 120) * 60);
     }
-    expect((await call('GET', '/reports?period=yearly')).status).toBe(400);
+    expect((await call('GET', '/reports?period=quinzenal')).status).toBe(400);
   });
 
   it('mover hábito e atividade de área e editar nome', async () => {
@@ -201,7 +203,7 @@ describe.skipIf(!enabled)('API (integração)', () => {
     const blocked = await call('DELETE', `/areas/${areas['Esportes']}`);
     expect(blocked.status).toBe(409);
     expect(blocked.body.error.code).toBe('AREA_NOT_EMPTY');
-    expect(blocked.body.error.message).toContain('1 atividade');
+    expect(blocked.body.error.message).toContain('1 hobby');
 
     expect((await call('DELETE', `/areas/${musica}`)).status).toBe(204);
     expect((await call('DELETE', `/areas/${musica}`)).status).toBe(404);
@@ -362,6 +364,362 @@ describe.skipIf(!enabled)('API (integração)', () => {
     expect((await call('PATCH', `/habits/${id}`, { name: 'Hidratar!' }, tokenB)).body.habit.times).toEqual(['06:30']);
     expect((await call('PATCH', `/habits/${id}`, { times: null }, tokenB)).body.habit.times).toEqual([]);
     expect((await call('POST', '/habits', base, tokenB)).body.habit.times).toEqual([]);
+  });
+
+  it('metas, sono e água', async () => {
+    // metas padrão e validação
+    let st = (await call('GET', '/settings', undefined, tokenB)).body;
+    expect(st).toMatchObject({ wakeTime: '07:00', bedTime: '23:00', waterGoalMl: 2000, sleepGoalMinutes: 480 });
+    expect((await call('PATCH', '/settings', { wakeTime: '7:00' }, tokenB)).status).toBe(400);
+    expect((await call('PATCH', '/settings', { bedTime: '04:00' }, tokenB)).body.error.code).toBe('SLEEP_GOAL_RANGE'); // 3h
+    expect((await call('PATCH', '/settings', { waterGoalMl: 100 }, tokenB)).status).toBe(400);
+    st = (await call('PATCH', '/settings', { wakeTime: '06:30', bedTime: '22:30', waterGoalMl: 2500 }, tokenB)).body;
+    expect(st).toMatchObject({ wakeTime: '06:30', bedTime: '22:30', waterGoalMl: 2500, sleepGoalMinutes: 480 });
+
+    // sono: validações
+    const wake = new Date(Date.now() - 3600_000);
+    const hrs = (h: number) => new Date(wake.getTime() - h * 3600_000).toISOString();
+    expect((await call('PUT', '/sleep', { sleptAt: wake.toISOString(), wokeAt: hrs(1) }, tokenB)).body.error.code).toBe('SLEEP_ORDER');
+    expect((await call('PUT', '/sleep', { sleptAt: hrs(0.2), wokeAt: wake.toISOString() }, tokenB)).body.error.code).toBe('SLEEP_SHORT');
+    expect((await call('PUT', '/sleep', { sleptAt: hrs(21), wokeAt: wake.toISOString() }, tokenB)).body.error.code).toBe('SLEEP_LONG');
+    expect((await call('PUT', '/sleep', { sleptAt: hrs(-1), wokeAt: new Date(Date.now() + 3 * 3600_000).toISOString() }, tokenB)).body.error.code).toBe('SLEEP_FUTURE');
+    // registrar e corrigir (mesmo dia = atualiza, não duplica)
+    let sl = (await call('PUT', '/sleep', { sleptAt: hrs(7), wokeAt: wake.toISOString() }, tokenB)).body;
+    expect(sl.nights).toHaveLength(1);
+    expect(sl.nights[0].minutes).toBe(420);
+    sl = (await call('PUT', '/sleep', { sleptAt: hrs(8), wokeAt: wake.toISOString() }, tokenB)).body;
+    expect(sl.nights).toHaveLength(1);
+    expect(sl.nights[0]).toMatchObject({ minutes: 480, metGoal: true });
+    expect(sl.summary).toMatchObject({ nights: 1, avgMinutes: 480, metGoal: 1, debtMinutes: 0 });
+    expect(sl.goal).toMatchObject({ wakeTime: '06:30', bedTime: '22:30', minutes: 480 });
+    // isolamento
+    expect((await call('GET', '/sleep', undefined, tokenA)).body.nights).toHaveLength(0);
+    expect((await call('DELETE', `/sleep/${sl.nights[0].id}`, undefined, tokenA)).status).toBe(404);
+    expect((await call('DELETE', `/sleep/${sl.nights[0].id}`, undefined, tokenB)).body.nights).toHaveLength(0);
+
+    // água
+    expect((await call('POST', '/water', { ml: 10 }, tokenB)).status).toBe(400);
+    expect((await call('POST', '/water', { ml: 2500 }, tokenB)).status).toBe(400);
+    await call('POST', '/water', { ml: 300 }, tokenB);
+    let w = (await call('POST', '/water', { ml: 500 }, tokenB)).body;
+    expect(w).toMatchObject({ goalMl: 2500, totalMl: 800, remainingMl: 1700 });
+    expect(w.entries.map((e: any) => e.ml)).toEqual([500, 300]);
+    expect(w.week).toHaveLength(7);
+    expect(w.week[6].ml).toBe(800);
+    expect((await call('DELETE', `/water/${w.entries[0].id}`, undefined, tokenA)).status).toBe(404);
+    w = (await call('DELETE', `/water/${w.entries[0].id}`, undefined, tokenB)).body;
+    expect(w.totalMl).toBe(300);
+    for (let i = 0; i < 4; i++) await call('POST', '/water', { ml: 2000 }, tokenB);
+    expect((await call('POST', '/water', { ml: 2000 }, tokenB)).body.error.code).toBe('WATER_LIMIT'); // 8300 + 2000 > 10 L
+    expect((await call('GET', '/water', undefined, tokenA)).body.totalMl).toBe(0);
+  });
+
+  it('mapa de missões do ano', async () => {
+    const area = areas['Estudo'];
+    const empty = (await call('GET', '/goals')).body;
+    expect(empty).toMatchObject({ year: 2027, goals: [], summary: { total: 0, done: 0, percent: 0 } });
+    // validações
+    expect((await call('POST', '/goals', { title: '', areaId: area, kind: 'main' })).status).toBe(400);
+    expect((await call('POST', '/goals', { title: 'X', areaId: area, kind: 'urgente' })).status).toBe(400);
+    expect((await call('POST', '/goals', { title: 'X', areaId: area, kind: 'side', dueDay: '2026-12-31' })).status).toBe(400);
+    expect((await call('POST', '/goals', { title: 'X', areaId: 999999, kind: 'side' })).body.error.code).toBe('AREA_NOT_FOUND');
+    // criar
+    const a = (await call('POST', '/goals', { title: 'Passar no concurso', areaId: area, kind: 'main', dueDay: '2027-11-30', notes: ' edital novo ' })).body;
+    expect(a.goals[0]).toMatchObject({ title: 'Passar no concurso', kind: 'main', dueDay: '2027-11-30', notes: 'edital novo', done: false });
+    await call('POST', '/goals', { title: 'Ler 12 livros', areaId: area, kind: 'side' });
+    const id = a.goals[0].id;
+    // concluir / reabrir / editar
+    let r = (await call('PATCH', `/goals/${id}`, { done: true })).body;
+    expect(r.goals.find((g: any) => g.id === id)).toMatchObject({ done: true });
+    expect(r.summary).toMatchObject({ total: 2, done: 1, percent: 50 });
+    expect(r.summary.byKind).toEqual({ main: { total: 1, done: 1 }, side: { total: 1, done: 0 } });
+    r = (await call('PATCH', `/goals/${id}`, { done: false, kind: 'side', title: 'Passar!' })).body;
+    expect(r.goals.find((g: any) => g.id === id)).toMatchObject({ done: false, kind: 'side', title: 'Passar!' });
+    expect((await call('PATCH', `/goals/${id}`, {})).status).toBe(400);
+    // área com metas não pode ser excluída
+    const del = await call('DELETE', `/areas/${area}`);
+    expect(del.status).toBe(409);
+    // isolamento entre usuários
+    expect((await call('GET', '/goals', undefined, tokenB)).body.goals).toEqual([]);
+    expect((await call('PATCH', `/goals/${id}`, { done: true }, tokenB)).status).toBe(404);
+    expect((await call('DELETE', `/goals/${id}`, undefined, tokenB)).status).toBe(404);
+    // excluir
+    r = (await call('DELETE', `/goals/${id}`)).body;
+    expect(r.summary.total).toBe(1);
+  });
+
+  it('missões secundárias ligadas a principal, a hobby ou só ao ano', async () => {
+    const estudo = areas['Estudo'];
+    const saude = areas['Saúde'];
+    const main = (await call('POST', '/goals', { title: 'Passar no concurso', areaId: estudo, kind: 'main' })).body.goals.at(-1).id;
+    // secundária ligada à principal: a área vem da principal, mesmo que informem outra
+    let r = (await call('POST', '/goals', { title: 'Concurso UFMS', areaId: saude, kind: 'side', parentId: main })).body;
+    const ufms = r.goals.at(-1);
+    expect(ufms).toMatchObject({ parentId: main, areaId: estudo, activityId: null });
+    await call('POST', '/goals', { title: 'Concurso IF', areaId: estudo, kind: 'side', parentId: main });
+    // ligada a hobby
+    const hobby = (await call('POST', '/activities', { name: 'Futebol', areaId: saude, icon: 'soccer' })).body.activity.id;
+    r = (await call('POST', '/goals', { title: 'Campeonato municipal', areaId: saude, kind: 'side', activityId: hobby })).body;
+    const camp = r.goals.at(-1);
+    expect(camp).toMatchObject({ activityId: hobby, parentId: null, areaId: saude });
+    // só ao ano
+    r = (await call('POST', '/goals', { title: 'Viajar', areaId: saude, kind: 'side' })).body;
+    expect(r.goals.at(-1)).toMatchObject({ parentId: null, activityId: null });
+    // regras
+    const code = async (b: any) => (await call('POST', '/goals', b)).body.error?.code;
+    expect(await code({ title: 'X', areaId: estudo, kind: 'main', parentId: main })).toBe('GOAL_LINK_INVALID');
+    expect(await code({ title: 'X', areaId: estudo, kind: 'side', parentId: main, activityId: hobby })).toBe('GOAL_LINK_INVALID');
+    expect(await code({ title: 'X', areaId: estudo, kind: 'side', parentId: ufms.id })).toBe('GOAL_LINK_INVALID'); // pai precisa ser principal
+    expect(await code({ title: 'X', areaId: estudo, kind: 'side', parentId: 999999 })).toBe('GOAL_NOT_FOUND');
+    expect(await code({ title: 'X', areaId: estudo, kind: 'side', activityId: 999999 })).toBe('ACTIVITY_NOT_FOUND');
+    // isolamento: outro usuário não liga na missão alheia
+    expect((await call('POST', '/goals', { title: 'X', areaId: (await call('GET', '/areas', undefined, tokenB)).body.areas[0].id, kind: 'side', parentId: main }, tokenB)).status).toBe(404);
+    // trocar o vínculo desfaz o outro
+    r = (await call('PATCH', `/goals/${camp.id}`, { parentId: main })).body;
+    expect(r.goals.find((g: any) => g.id === camp.id)).toMatchObject({ parentId: main, activityId: null, areaId: estudo });
+    r = (await call('PATCH', `/goals/${camp.id}`, { activityId: hobby })).body;
+    expect(r.goals.find((g: any) => g.id === camp.id)).toMatchObject({ parentId: null, activityId: hobby });
+    r = (await call('PATCH', `/goals/${camp.id}`, { parentId: null, activityId: null })).body;
+    expect(r.goals.find((g: any) => g.id === camp.id)).toMatchObject({ parentId: null, activityId: null });
+    // principal com filhas: não vira secundária; mudar a área leva as filhas junto
+    expect((await call('PATCH', `/goals/${main}`, { kind: 'side' })).body.error.code).toBe('GOAL_HAS_CHILDREN');
+    r = (await call('PATCH', `/goals/${main}`, { areaId: saude })).body;
+    expect(r.goals.filter((g: any) => g.parentId === main).map((g: any) => g.areaId)).toEqual([saude, saude]);
+    // excluir a principal solta as filhas (ficam só no ano); excluir o hobby solta a ligação
+    r = (await call('DELETE', `/goals/${main}`)).body;
+    expect(r.goals.find((g: any) => g.id === ufms.id)).toMatchObject({ parentId: null });
+    await call('PATCH', `/goals/${camp.id}`, { activityId: hobby });
+    await call('DELETE', `/activities/${hobby}`);
+    r = (await call('GET', '/goals')).body;
+    expect(r.goals.find((g: any) => g.id === camp.id).activityId).toBeNull();
+  });
+
+  it('relatórios: visão geral, comparação, período livre e placar', async () => {
+    const tokenC = (await call('POST', '/auth/register', { name: 'Relatos', email: emailC, password: 'senha-segura-123' }, null)).body.token;
+    const c = (method: string, path: string, body?: unknown) => call(method, path, body, tokenC);
+    const today: string = (await c('GET', '/dashboard')).body.date;
+    const addDay = (d: string, n: number) => new Date(Date.parse(`${d}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+    const area = (await c('GET', '/areas')).body.areas[0].id;
+
+    // hábito com dois horários; um registro manual de 40 min feito há ~1h
+    const nowMin = Number(new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'America/Sao_Paulo' }).format(new Date()).replace(':', '')) ;
+    const h = (await c('POST', '/habits', { name: 'Estudo', areaId: area, icon: 'book', minMinutes: 30, weekdays: all, times: ['00:01', '23:59'] })).body.habit.id;
+    const end = new Date(Date.now() - 20 * 60_000);
+    expect((await c('POST', `/habits/${h}/manual`, { startedAt: new Date(end.getTime() - 40 * 60_000).toISOString(), endedAt: end.toISOString() })).status).toBe(201);
+    // água, sono, afazer e missão
+    await c('POST', '/water', { ml: 500 });
+    await c('POST', '/water', { ml: 700 });
+    const woke = new Date(Date.now() - 3600_000);
+    await c('PUT', '/sleep', { sleptAt: new Date(woke.getTime() - 8 * 3600_000).toISOString(), wokeAt: woke.toISOString() });
+    const list = (await c('GET', '/todos')).body.lists.find((l: any) => l.kind === 'personal');
+    const item = (await c('POST', `/todos/lists/${list.id}/items`, { title: 'Pagar conta', dueDay: today })).body;
+    const itemId = (item.item ?? item.lists?.flatMap((l: any) => l.items).find((i: any) => i.title === 'Pagar conta')).id;
+    const todoDone = await c('PATCH', `/todos/items/${itemId}`, { done: true });
+    expect(todoDone.body.newAchievements.map((a: any) => a.code)).toContain('todo_1');
+    const mid = (await c('POST', '/goals', { title: 'Missão X', areaId: area, kind: 'main' })).body.goals.at(-1).id;
+    const missionDone = await c('PATCH', `/goals/${mid}`, { done: true });
+    expect(missionDone.body.newAchievements.map((a: any) => a.code)).toEqual(expect.arrayContaining(['mission_1', 'main_1']));
+    // conquistas novas não se repetem na próxima escrita
+    const again = await c('POST', '/water', { ml: 100 });
+    expect(again.body.newAchievements).toBeUndefined();
+    const ach = (await c('GET', '/achievements')).body.achievements;
+    expect(ach.length).toBeGreaterThanOrEqual(60);
+    expect(ach.find((a: any) => a.code === 'mission_1')).toMatchObject({ unlocked: true, category: 'missions' });
+    expect(ach.find((a: any) => a.code === 'water_1').unlocked).toBe(false);
+
+    const range = `period=custom&from=${addDay(today, -6)}&to=${today}`;
+    const ov = (await c('GET', `/reports/overview?${range}`)).body;
+    expect(ov).toMatchObject({ from: addDay(today, -6), to: today, previous: { from: addDay(today, -13), to: addDay(today, -7) } });
+    expect(ov.days).toHaveLength(7);
+    expect(ov.summary.habits).toMatchObject({ scheduled: 1, completed: 1, rate: 1, seconds: 2400 });
+    expect(ov.summary.water).toMatchObject({ totalMl: 1300, goalMl: 2000, daysMet: 0, loggedDays: 1 });
+    expect(ov.summary.sleep).toMatchObject({ nights: 1, avgMinutes: 480 });
+    expect(ov.summary.todos).toMatchObject({ done: 1, onTime: 1, late: 0 });
+    expect(ov.summary.missions).toMatchObject({ done: 1, main: 1, side: 0, xp: 100 });
+    expect(ov.doneMissions[0]).toMatchObject({ title: 'Missão X', kind: 'main', day: today });
+    expect(ov.year.byKind.main).toEqual({ total: 1, done: 1 });
+    expect(ov.previousSummary.habits).toMatchObject({ scheduled: 0, completed: 0, rate: null });
+    expect(ov.days.at(-1)).toMatchObject({ day: today, scheduled: 1, completed: 1, waterMl: 1300, todosDone: 1, missionsDone: 1 });
+    // horários: o de 00:01 já passou; o de 23:59 só conta quando chegar a hora
+    if (nowMin > 30 && nowMin < 2300) {
+      expect(ov.summary.slots.planned).toBe(1);
+      expect(ov.summary.slots.done).toBe(1);
+      expect(ov.slotsByHabit[0]).toMatchObject({ name: 'Estudo', planned: 1, done: 1, onTime: 0 }); // começou muito depois de 00:01
+    }
+
+    // dia único e período anterior de mesmo tamanho; ano
+    const day1 = (await c('GET', `/reports/overview?period=daily&date=${today}`)).body;
+    expect(day1.previous).toEqual({ from: addDay(today, -1), to: addDay(today, -1) });
+    const yr = (await c('GET', `/reports/overview?period=yearly&date=${today}`)).body;
+    expect(yr).toMatchObject({ from: `${today.slice(0, 4)}-01-01`, to: `${today.slice(0, 4)}-12-31` });
+    // o relatório de hábitos também aceita período livre
+    const rep = (await c('GET', `/reports?${range}`)).body;
+    expect(rep).toMatchObject({ period: 'custom', from: addDay(today, -6), to: today });
+    expect(rep.totals.totalSeconds).toBe(2400);
+
+    // validações do período livre
+    const bad = async (qs: string) => (await c('GET', `/reports/overview?${qs}`)).body.error.code;
+    expect(await bad('period=custom')).toBe('RANGE_REQUIRED');
+    expect(await bad(`period=custom&from=${today}&to=${addDay(today, -1)}`)).toBe('RANGE_ORDER');
+    expect(await bad(`period=custom&from=${addDay(today, -400)}&to=${today}`)).toBe('RANGE_TOO_LONG');
+    expect((await c('GET', '/reports?period=custom')).status).toBe(400);
+
+    // placar
+    const sc = (await c('GET', '/reports/scorecard')).body;
+    expect(Object.keys(sc.ranges)).toEqual(['day', 'week', 'month']);
+    expect(sc.ranges.day.summary.habits.completed).toBe(1);
+    expect(sc.ranges.month.summary.missions.done).toBe(1);
+
+    // isolamento: outro usuário não enxerga nada disso
+    const other = (await call('GET', `/reports/overview?${range}`)).body.summary;
+    expect(other.water.totalMl).toBe(0);
+    expect(other.missions.done).toBe(0);
+  });
+
+  it('gamificação: XP, nível, moedas e loja de recompensas', async () => {
+    const tokenD = (await call('POST', '/auth/register', { name: 'Jogador', email: emailD, password: 'senha-segura-123' }, null)).body.token;
+    const d = (method: string, path: string, body?: unknown) => call(method, path, body, tokenD);
+
+    // começa do zero, com as recompensas de exemplo
+    const p0 = (await d('GET', '/game/profile')).body;
+    expect(p0).toMatchObject({ level: 1, xp: 0, coins: 0, title: 'Novato', span: 100 });
+    const shop0 = (await d('GET', '/game/rewards')).body;
+    expect(shop0.rewards.map((r: any) => r.name)).toEqual(expect.arrayContaining(['Pizza', 'Coca-Cola gelada', 'Rolê com os amigos']));
+    const coke = shop0.rewards.find((r: any) => r.name === 'Coca-Cola gelada');
+    const redeem0 = await d('POST', `/game/rewards/${coke.id}/redeem`);
+    expect(redeem0.status).toBe(409);
+    expect(redeem0.body.error.code).toBe('INSUFFICIENT_COINS');
+
+    // cumprir uma missão principal rende 100 XP + as conquistas desbloqueadas (50 cada)
+    const area = (await d('GET', '/areas')).body.areas[0].id;
+    const mid = (await d('POST', '/goals', { title: 'Passar no concurso', areaId: area, kind: 'main' })).body.goals.at(-1).id;
+    const done = await d('PATCH', `/goals/${mid}`, { done: true });
+    expect(done.body.gain).toMatchObject({ xp: 200, level: 2, leveledUp: true, title: 'Novato' });
+    expect(done.body.newAchievements.map((a: any) => a.code)).toEqual(expect.arrayContaining(['mission_1', 'main_1']));
+    // o mesmo fato não paga duas vezes
+    const again = await d('POST', '/water', { ml: 100 });
+    expect(again.body.gain).toBeUndefined();
+
+    const p1 = (await d('GET', '/game/profile')).body;
+    expect(p1).toMatchObject({ xp: 200, level: 2, coins: 200, into: 100 });
+    expect(p1.byKind.find((k: any) => k.kind === 'mission_main')).toMatchObject({ xp: 100, count: 1 });
+    expect(p1.byKind.find((k: any) => k.kind === 'achievement')).toMatchObject({ xp: 100, count: 2 });
+
+    // XP de afazer: no prazo 8, atrasado 4
+    const lists = (await d('GET', '/todos')).body.lists;
+    const personal = lists.find((l: any) => l.kind === 'personal').id;
+    const addTodo = async (title: string, dueDay?: string) => {
+      const r = (await d('POST', `/todos/lists/${personal}/items`, { title, dueDay })).body;
+      return (r.item ?? r.lists.flatMap((l: any) => l.items).find((i: any) => i.title === title)).id as number;
+    };
+    const todayD: string = (await d('GET', '/dashboard')).body.date;
+    const yesterday = new Date(Date.parse(`${todayD}T12:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+    const onTime = await d('PATCH', `/todos/items/${await addTodo('No prazo', todayD)}`, { done: true });
+    const lateId = await addTodo('Atrasado', todayD);
+    await pool.query('UPDATE todo_items SET due_day=? WHERE id=?', [yesterday, lateId]); // a API não aceita prazo no passado
+    const late = await d('PATCH', `/todos/items/${lateId}`, { done: true });
+    expect(onTime.body.gain.xp).toBe(8 + 50); // o afazer + a conquista "Mãos à obra"
+    expect(late.body.gain.xp).toBe(4);
+
+    // resgate: debita, não deixa ficar negativo e dá para desfazer enquanto não foi usado
+    const before = (await d('GET', '/game/rewards')).body.coins;
+    const r1 = await d('POST', `/game/rewards/${coke.id}/redeem`);
+    expect(r1.status).toBe(201);
+    expect(r1.body.coins).toBe(before - 150);
+    const shop1 = (await d('GET', '/game/rewards')).body;
+    expect(shop1.redemptions[0]).toMatchObject({ name: 'Coca-Cola gelada', cost: 150, usedAt: null });
+    const pizza = shop1.rewards.find((r: any) => r.name === 'Dia de folga');
+    expect((await d('POST', `/game/rewards/${pizza.id}/redeem`)).status).toBe(409);
+    const refund = await d('DELETE', `/game/redemptions/${r1.body.id}`);
+    expect(refund.body.coins).toBe(before);
+    const r2 = await d('POST', `/game/rewards/${coke.id}/redeem`);
+    expect((await d('POST', `/game/redemptions/${r2.body.id}/use`)).status).toBe(200);
+    expect((await d('POST', `/game/redemptions/${r2.body.id}/use`)).status).toBe(404); // já usado
+    expect((await d('DELETE', `/game/redemptions/${r2.body.id}`)).status).toBe(404); // usado não devolve
+    // apagar a recompensa não apaga o histórico
+    expect((await d('DELETE', `/game/rewards/${coke.id}`)).status).toBe(204);
+    const hist = (await d('GET', '/game/rewards')).body.redemptions.find((x: any) => x.id === r2.body.id);
+    expect(hist).toMatchObject({ name: 'Coca-Cola gelada', rewardId: null });
+    expect((await d('GET', '/game/profile')).body.coins).toBe(before - 150);
+
+    // CRUD das recompensas e validação
+    const created = await d('POST', '/game/rewards', { name: 'Hambúrguer artesanal', icon: 'sandwich', cost: 400, notes: 'sexta' });
+    expect(created.status).toBe(201);
+    expect((await d('POST', '/game/rewards', { name: '', cost: 100 })).status).toBe(400);
+    expect((await d('POST', '/game/rewards', { name: 'x', cost: 1 })).status).toBe(400);
+    const edited = await d('PATCH', `/game/rewards/${created.body.reward.id}`, { name: 'Hambúrguer', icon: 'sandwich', cost: 450 });
+    expect(edited.body.reward).toMatchObject({ name: 'Hambúrguer', cost: 450 });
+
+    // isolamento entre usuários
+    expect((await call('DELETE', `/game/rewards/${created.body.reward.id}`)).status).toBe(404);
+    expect((await call('POST', `/game/rewards/${created.body.reward.id}/redeem`)).status).toBe(404);
+    expect((await call('GET', '/game/profile')).body.xp).not.toBe(200);
+  });
+
+  it('medicamentos: doses, estoque, XP, histórico e isolamento', async () => {
+    const bad = await call('POST', '/meds', { name: 'X', times: ['25:00'], weekdays: [1] });
+    expect(bad.status).toBe(400);
+    const created = await call('POST', '/meds', { name: 'Vitamina D', kind: 'vitamin', dose: '2000 UI', times: ['20:00', '08:00'], weekdays: all, stock: 5, icon: 'pill' });
+    expect(created.status).toBe(201);
+    const id = created.body.id;
+    const today = (await call('GET', '/meds/today')).body;
+    const mine = today.doses.filter((d: any) => d.medId === id);
+    expect(mine.map((d: any) => d.time)).toEqual(['08:00', '20:00']);
+    // tomar a primeira dose rende XP e gasta 1 do estoque
+    const take = await call('POST', `/meds/${id}/doses`, { slot: 0, status: 'taken' });
+    expect(take.status).toBe(201);
+    expect(take.body.doses.find((d: any) => d.medId === id && d.slot === 0).state).toBe('taken');
+    expect(take.body.gain.xp).toBeGreaterThanOrEqual(3);
+    expect((await call('GET', '/meds')).body.meds.find((m: any) => m.id === id).stock).toBe(4);
+    // marcar de novo não duplica nem gasta mais estoque
+    await call('POST', `/meds/${id}/doses`, { slot: 0, status: 'taken' });
+    expect((await call('GET', '/meds')).body.meds.find((m: any) => m.id === id).stock).toBe(4);
+    // pular devolve o estoque; desfazer apaga o registro
+    await call('POST', `/meds/${id}/doses`, { slot: 0, status: 'skipped' });
+    expect((await call('GET', '/meds')).body.meds.find((m: any) => m.id === id).stock).toBe(5);
+    expect((await call('DELETE', `/meds/${id}/doses?slot=0`)).status).toBe(200);
+    expect((await call('DELETE', `/meds/${id}/doses?slot=0`)).status).toBe(404);
+    // regras: slot inexistente e dia futuro
+    expect((await call('POST', `/meds/${id}/doses`, { slot: 5, status: 'taken' })).status).toBe(400);
+    expect((await call('POST', `/meds/${id}/doses`, { slot: 0, day: '2999-01-01', status: 'taken' })).status).toBe(400);
+    expect((await call('GET', '/meds/today?date=2999-01-01')).status).toBe(400);
+    // histórico
+    const hist = await call('GET', '/meds/history?days=14');
+    expect(hist.status).toBe(200);
+    expect(hist.body.days).toHaveLength(14);
+    // isolamento entre usuários
+    expect((await call('PATCH', `/meds/${id}`, { name: 'Roubado', times: ['09:00'], weekdays: [1] }, tokenB)).status).toBe(404);
+    expect((await call('POST', `/meds/${id}/doses`, { slot: 0, status: 'taken' }, tokenB)).status).toBe(404);
+    expect((await call('DELETE', `/meds/${id}`, undefined, tokenB)).status).toBe(404);
+    expect((await call('GET', '/meds', undefined, tokenB)).body.meds.find((m: any) => m.id === id)).toBeUndefined();
+    // edição e exclusão
+    expect((await call('PATCH', `/meds/${id}`, { name: 'Vitamina D3', times: ['08:00'], weekdays: all })).status).toBe(200);
+    expect((await call('DELETE', `/meds/${id}`)).status).toBe(204);
+  });
+
+  it('tempo de tela: registro, meta, resumo, XP e isolamento', async () => {
+    expect((await call('PUT', '/screen', { minutes: 2000 })).status).toBe(400);
+    expect((await call('PUT', '/screen', { minutes: 60, day: '2999-01-01' })).status).toBe(400);
+    expect((await call('PATCH', '/settings', { screenGoalMin: 10 })).status).toBe(400);
+    expect((await call('PATCH', '/settings', { screenGoalMin: 180 })).body.screenGoalMin).toBe(180);
+    const first = await call('PUT', '/screen', { minutes: 120, pickups: 55, apps: [{ name: 'Instagram', minutes: 50 }, { name: 'YouTube', minutes: 40 }] });
+    expect(first.status).toBe(201);
+    expect(first.body.gain.xp).toBeGreaterThanOrEqual(10); // dentro da meta
+    const todayStr = first.body.today;
+    const log = first.body.logs.find((l: any) => l.day === todayStr);
+    expect(log).toMatchObject({ minutes: 120, under: true, goalMin: 180, pickups: 55 });
+    expect(first.body.summary.topApps[0]).toEqual({ name: 'Instagram', minutes: 50 });
+    // corrigir o dia para acima da meta
+    const over = await call('PUT', '/screen', { minutes: 300 });
+    expect(over.body.logs.find((l: any) => l.day === todayStr).under).toBe(false);
+    // mais de 5 apps é recusado
+    const six = Array.from({ length: 6 }, (_, i) => ({ name: `a${i}`, minutes: 1 }));
+    expect((await call('PUT', '/screen', { minutes: 10, apps: six })).status).toBe(400);
+    // isolamento
+    expect((await call('GET', '/screen', undefined, tokenB)).body.logs).toHaveLength(0);
+    expect((await call('DELETE', `/screen/${todayStr}`, undefined, tokenB)).status).toBe(404);
+    expect((await call('DELETE', `/screen/${todayStr}`)).status).toBe(200);
+    expect((await call('DELETE', `/screen/${todayStr}`)).status).toBe(404);
   });
 
   it('limite de 10 hábitos ativos', async () => {

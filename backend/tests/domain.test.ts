@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { addDays, eachDay, localDate, monthRange, startOfWeek, weekday } from '../src/domain/dates';
 import { computeOverallStreak, computeStreaks } from '../src/domain/streak';
 import { growth } from '../src/domain/growth';
-import { evaluateAchievements } from '../src/domain/achievements';
+import { describeNight, goalMinutes, minutesOfDay, summarize, wrapDiff } from '../src/domain/sleep';
+import { adherenceSeries, doseState, perfectStreak, slotsOn, stockDays } from '../src/domain/meds';
+import { ACHIEVEMENTS, emptyAchievementStats, evaluateAchievements } from '../src/domain/achievements';
 
 describe('dates', () => {
   it('usa o fuso do usuário para a data local', () => {
@@ -68,6 +70,7 @@ describe('growth', () => {
 describe('achievements', () => {
   it('desbloqueia por meta e limita o progresso ao alvo', () => {
     const list = evaluateAchievements({
+      ...emptyAchievementStats(),
       bestStreak: 12,
       maxHabitSeconds: 51 * 3600,
       perfectWeeks: 0,
@@ -81,6 +84,39 @@ describe('achievements', () => {
     expect(by.hours_50.unlocked).toBe(true);
     expect(by.hours_50.value).toBe(50);
     expect(by.perfect_week.unlocked).toBe(false);
+  });
+
+  it('o catálogo é consistente: códigos únicos, metas positivas e trilhas crescentes', () => {
+    const codes = ACHIEVEMENTS.map((a) => a.code);
+    expect(new Set(codes).size).toBe(codes.length);
+    expect(ACHIEVEMENTS.length).toBeGreaterThanOrEqual(60);
+    for (const a of ACHIEVEMENTS) {
+      expect(a.target).toBeGreaterThan(0);
+      expect(a.title.length).toBeGreaterThan(2);
+      expect(a.description.endsWith('.')).toBe(true);
+    }
+    // nada vem desbloqueado para quem não fez nada
+    expect(evaluateAchievements(emptyAchievementStats()).filter((a) => a.unlocked)).toEqual([]);
+    // com tudo no máximo, tudo desbloqueia
+    const big = Object.fromEntries(Object.keys(emptyAchievementStats()).map((k) => [k, 1_000_000_000]));
+    expect(evaluateAchievements(big as any).every((a) => a.unlocked)).toBe(true);
+  });
+
+  it('desbloqueia as conquistas de bem-estar, afazeres e missões', () => {
+    const by = Object.fromEntries(
+      evaluateAchievements({ ...emptyAchievementStats(), waterGoalDays: 7, sleepGoalNights: 8, todosDone: 12, missionsDone: 5, mainDone: 1, missionLevel: 2 }).map((a) => [a.code, a]),
+    );
+    for (const c of ['water_1', 'water_7', 'sleep_goal_7', 'todo_1', 'todo_10', 'mission_5', 'main_1', 'level_2']) expect(by[c].unlocked).toBe(true);
+    for (const c of ['water_30', 'sleep_goal_30', 'todo_50', 'mission_10', 'main_3', 'level_4']) expect(by[c].unlocked).toBe(false);
+  });
+});
+
+describe('longestRun', () => {
+  it('acha a maior sequência de dias seguidos', async () => {
+    const { longestRun } = await import('../src/services/achievements');
+    expect(longestRun([])).toBe(0);
+    expect(longestRun(['2027-01-01'])).toBe(1);
+    expect(longestRun(['2027-01-05', '2027-01-01', '2027-01-02', '2027-01-03', '2027-01-03', '2027-01-30', '2027-01-31', '2027-02-01', '2027-02-02'])).toBe(4);
   });
 });
 
@@ -138,5 +174,95 @@ describe('sequência geral', () => {
   });
   it('sem hábitos não há sequência', () => {
     expect(computeOverallStreak([], '2026-12-16')).toEqual({ current: 0, best: 0 });
+  });
+});
+
+describe('sono', () => {
+  const goal = { bedTime: '23:00', wakeTime: '07:00' };
+  it('calcula a meta de duração atravessando a meia-noite', () => {
+    expect(goalMinutes('23:00', '07:00')).toBe(480);
+    expect(goalMinutes('01:00', '09:30')).toBe(510);
+    expect(goalMinutes('22:30', '06:00')).toBe(450);
+  });
+  it('diferença de horários pelo caminho mais curto', () => {
+    expect(wrapDiff(23 * 60 + 30, 23 * 60)).toBe(30); // dormiu 30 min depois
+    expect(wrapDiff(30, 23 * 60)).toBe(90); // 00:30 vs 23:00 = 1h30 depois
+    expect(wrapDiff(22 * 60, 23 * 60)).toBe(-60);
+    expect(wrapDiff(6 * 60 + 30, 7 * 60)).toBe(-30);
+  });
+  it('hora do dia no fuso do usuário', () => {
+    expect(minutesOfDay(new Date('2026-12-22T02:30:00Z'), 'America/Sao_Paulo')).toBe(23 * 60 + 30);
+  });
+  it('descreve a noite e resume a semana', () => {
+    // dormiu 23:30 (SP) e acordou 06:30 (SP) = 7h
+    const n = describeNight({ id: 1, day: '2026-12-22', sleptAt: new Date('2026-12-22T02:30:00Z'), wokeAt: new Date('2026-12-22T09:30:00Z') }, goal, 'America/Sao_Paulo');
+    expect(n).toMatchObject({ minutes: 420, bedDelta: 30, wakeDelta: -30, metGoal: false });
+    const ok = describeNight({ id: 2, day: '2026-12-21', sleptAt: new Date('2026-12-21T02:00:00Z'), wokeAt: new Date('2026-12-21T10:10:00Z') }, goal, 'America/Sao_Paulo');
+    expect(ok).toMatchObject({ minutes: 490, bedDelta: 0, wakeDelta: 10, metGoal: true });
+    const s = summarize([n, ok], goal);
+    expect(s).toMatchObject({ nights: 2, avgMinutes: 455, metGoal: 1, debtMinutes: 60 });
+    expect(summarize([], goal).avgMinutes).toBeNull();
+  });
+});
+
+describe('gamificação: níveis', () => {
+  it('converte XP em nível com a curva 50·L·(L−1)', async () => {
+    const { levelInfo, xpToReach, titleFor, XP_VALUES } = await import('../src/domain/game');
+    expect([1, 2, 3, 4, 5].map(xpToReach)).toEqual([0, 100, 300, 600, 1000]);
+    expect(levelInfo(0)).toMatchObject({ level: 1, into: 0, span: 100, title: 'Novato' });
+    expect(levelInfo(99).level).toBe(1);
+    expect(levelInfo(100)).toMatchObject({ level: 2, into: 0, span: 200 });
+    expect(levelInfo(1000)).toMatchObject({ level: 5, title: 'Aprendiz', nextTitle: 'Aventureiro' });
+    expect(levelInfo(-50).level).toBe(1);
+    expect(titleFor(30)).toBe('Lenda');
+    expect(titleFor(99)).toBe('Mestre da Esfera');
+    expect(levelInfo(xpToReach(45)).nextTitle).toBeNull();
+    // missão principal vale mais que secundária, e perfeito vale mais que um hábito
+    expect(XP_VALUES.mission_main).toBeGreaterThan(XP_VALUES.mission_side);
+    expect(XP_VALUES.perfect_day).toBeGreaterThan(XP_VALUES.habit_day);
+  });
+});
+
+describe('medicamentos', () => {
+  const med = { id: 1, times: ['08:00', '20:00'], weekdays: [0, 1, 2, 3, 4, 5, 6], startDay: '2027-01-10', endDay: '2027-01-20' as string | null };
+
+  it('só prevê doses dentro do tratamento e dos dias da semana', () => {
+    expect(slotsOn(med, '2027-01-09')).toEqual([]);
+    expect(slotsOn(med, '2027-01-10')).toEqual(['08:00', '20:00']);
+    expect(slotsOn(med, '2027-01-21')).toEqual([]);
+    expect(slotsOn({ ...med, weekdays: [1] }, '2027-01-10')).toEqual([]); // domingo
+    expect(slotsOn({ ...med, endDay: null }, '2030-01-01')).toHaveLength(2);
+  });
+
+  it('situação da dose: futuro, na hora, atrasada e dias passados', () => {
+    const base = { day: '2027-01-12', today: '2027-01-12', time: '08:00' };
+    expect(doseState({ ...base, nowMin: 7 * 60 })).toBe('upcoming');
+    expect(doseState({ ...base, nowMin: 8 * 60 + 30 })).toBe('due');
+    expect(doseState({ ...base, nowMin: 9 * 60 + 1 })).toBe('late');
+    expect(doseState({ ...base, day: '2027-01-11', nowMin: 0 })).toBe('late');
+    expect(doseState({ ...base, nowMin: 23 * 60, status: 'taken' })).toBe('taken');
+    expect(doseState({ ...base, nowMin: 23 * 60, status: 'skipped' })).toBe('skipped');
+  });
+
+  it('adesão e sequência de dias completos', () => {
+    const logs = [
+      { medId: 1, day: '2027-01-10', status: 'taken' as const }, { medId: 1, day: '2027-01-10', status: 'taken' as const },
+      { medId: 1, day: '2027-01-11', status: 'taken' as const }, { medId: 1, day: '2027-01-11', status: 'taken' as const },
+      { medId: 1, day: '2027-01-12', status: 'taken' as const }, { medId: 1, day: '2027-01-12', status: 'skipped' as const },
+      { medId: 1, day: '2027-01-13', status: 'taken' as const }, { medId: 1, day: '2027-01-13', status: 'taken' as const },
+    ];
+    const series = adherenceSeries([med], logs, '2027-01-09', '2027-01-13');
+    expect(series[0]).toMatchObject({ scheduled: 0 });
+    expect(series[3]).toMatchObject({ scheduled: 2, taken: 1, skipped: 1 });
+    expect(perfectStreak(series, '2027-01-13')).toEqual({ best: 2, current: 1 });
+    // hoje incompleto não zera a sequência
+    expect(perfectStreak(adherenceSeries([med], logs.slice(0, 4), '2027-01-10', '2027-01-12'), '2027-01-12').current).toBe(2);
+  });
+
+  it('estoque: quantos dias duram as unidades', () => {
+    expect(stockDays(null, med, '2027-01-10')).toBeNull();
+    expect(stockDays(4, { ...med, endDay: null }, '2027-01-10')).toBe(2);
+    expect(stockDays(0, { ...med, endDay: null }, '2027-01-10')).toBe(0);
+    expect(stockDays(100, med, '2027-01-10')).toBeNull(); // dura até o fim do tratamento
   });
 });
