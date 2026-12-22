@@ -71,6 +71,10 @@ Todas as rotas (exceto `/auth/*` e `/health`) exigem `Authorization: Bearer <tok
 | POST | `/activities/:id/timer/start` · `/timer/stop` · `/manual` | Igual aos hábitos |
 | POST | `/habits/:id/timer/start` · `/timer/stop` | Inicia / pausa o cronômetro (progresso parcial fica salvo) |
 | POST | `/habits/:id/manual` | Registro manual `{ startedAt, endedAt }` |
+| GET | `/todos` | Listas fixas **Trabalho**, **Pessoal** e **Casa** com as tarefas pendentes (e as concluídas hoje) |
+| PATCH | `/todos/lists/:id` | Fecha/reabre a lista `{ hidden }` |
+| POST | `/todos/lists/:id/items` | Cria tarefa `{ title, dueDay?, tag? }` (`tag` = nome do trabalho, só em Trabalho) |
+| PATCH/DELETE | `/todos/items/:id` | Conclui/desfaz `{ done }`, muda título, prazo e etiqueta / exclui |
 | GET | `/dashboard` | Resumo do dia + hábitos + cronômetro ativo |
 | GET | `/universe` | Tamanho/estatísticas de cada esfera |
 | GET | `/reports?period=daily\|weekly\|monthly&date=AAAA-MM-DD` | Relatórios |
@@ -84,7 +88,7 @@ O documento original deixa alguns pontos em aberto. Estas são as escolhas feita
 - **Um cronômetro por vez** por usuário (hábitos e atividades juntos) (garantido por índice único no banco). Trava de segurança: sessão do cronômetro é limitada a 12 h.
 - **Registro manual:** até 16 h, últimos 30 dias, sem futuro e sem sobrepor outro registro do mesmo hábito.
 - **Fuso horário:** o "dia" do usuário usa o fuso gravado no cadastro. Uma sessão que cruza a meia-noite conta inteira no dia em que começou.
-- **Sequência (streak):** dias agendados perdidos zeram; dias de folga não quebram; o dia de hoje só quebra depois de passar. A sequência geral do painel ("dias ativos seguidos") conta dias com pelo menos um hábito concluído.
+- **Sequência (streak):** dias agendados perdidos zeram; dias de folga não quebram; o dia de hoje só quebra depois de passar. A sequência geral do painel ("dias seguidos com 100% dos hábitos") só conta o dia em que **todos** os hábitos agendados foram concluídos; atividades avulsas não entram. Dia sem hábito agendado não soma nem quebra, e hoje só quebra depois de acabar.
 - **Crescimento da esfera** (`domain/growth.ts`): combina dias concluídos, horas acumuladas, sequência, frequência das últimas 4 semanas e uso do cronômetro (bônus de até 10%). Satura suavemente (nunca passa de 100%).
 - **Encolhimento:** depois de 2 dias *agendados* perdidos, a esfera perde 4% por dia perdido, até o piso de 40%. Fins de semana de um hábito de dias úteis não contam.
 - **Conquistas:** 6 marcos em `domain/achievements.ts`. "100 sessões com cronômetro" conta *dias concluídos que usaram o cronômetro*. Conquista obtida nunca é revogada.
@@ -92,6 +96,8 @@ O documento original deixa alguns pontos em aberto. Estas são as escolhas feita
 - **Crescimento da área:** um dia é "ativo" na área com ≥ 10 min somados (hábitos + atividades) ou um hábito concluído. Depois de 2 dias sem atividade, a esfera encolhe como descrito acima.
 - **Exclusão é definitiva** (hábito, atividade, área) e pede confirmação em dois passos. Uma área só pode ser excluída quando não tem hábitos nem atividades.
 - **Migrações:** `npm run migrate` (ou simplesmente iniciar a API) aplica as pendentes. A 002 converte bancos antigos: categorias viram áreas.
+- **Afazeres:** três listas fixas — *Trabalho* (cada tarefa leva o nome do trabalho), *Pessoal* e *Casa*. Cada tarefa pode ter **prazo**. Pendente aparece até ser concluída; com prazo vencido fica marcada como **atrasada** ("atrasada há N dias"). Concluída **some** da lista (fica só em "Concluídas hoje", para desfazer). Cada lista pode ser **fechada** (some do Painel e dos avisos) e reaberta em "Listas fechadas".
+- **Avisos de prazo:** o sino no topo lista as tarefas atrasadas e as que vencem hoje ou amanhã (o número vermelho conta atrasadas + hoje). Se o usuário permitir, o navegador também mostra uma notificação uma vez por tarefa/estado/dia. Os avisos do navegador funcionam **com o Habit Sphere aberto em alguma aba** (a lista é atualizada a cada minuto). Aviso com o site fechado exigiria Web Push (service worker + chaves VAPID + envio pelo servidor), ainda não implementado.
 - **Cache (Redis):** universo e relatórios por 2 min, invalidado a cada escrita. Se o Redis cair, a API segue funcionando sem cache.
 
 ## Deploy
