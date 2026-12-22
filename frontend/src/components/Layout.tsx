@@ -1,5 +1,6 @@
 import { NavLink, Outlet } from 'react-router-dom';
 import { useAuth } from '../store/auth';
+import { NotificationBell } from './NotificationBell';
 import { Toasts } from './ui';
 
 const links = [
@@ -26,6 +27,7 @@ export function Layout() {
           ))}
         </nav>
         <div className="flex items-center gap-3 text-sm">
+          <NotificationBell />
           <span className="hidden text-muted sm:inline">{user?.name}</span>
           <button onClick={logout} className="rounded-lg border border-line px-3 py-1.5 text-muted hover:text-ink">Sair</button>
         </div>
