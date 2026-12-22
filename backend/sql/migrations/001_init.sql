@@ -44,8 +44,9 @@ CREATE TABLE IF NOT EXISTS habit_sessions (
   UNIQUE KEY uq_one_running_timer (running_user),
   KEY idx_sessions_habit_time (habit_id, started_at),
   KEY idx_sessions_user_day (user_id, day),
-  CONSTRAINT fk_sessions_habit FOREIGN KEY (habit_id) REFERENCES habits (id) ON DELETE CASCADE,
-  CONSTRAINT fk_sessions_user  FOREIGN KEY (user_id)  REFERENCES users (id)  ON DELETE CASCADE
+  -- Sem FK em user_id: MySQL 8 proíbe FK com CASCADE na coluna-base de uma coluna gerada (running_user).
+  -- Ao excluir um usuário, as sessões somem em cascata via hábitos/atividades.
+  CONSTRAINT fk_sessions_habit FOREIGN KEY (habit_id) REFERENCES habits (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- Agregado por hábito/dia. goal_seconds guarda a meta vigente naquele dia.
