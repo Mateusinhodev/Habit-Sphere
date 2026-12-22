@@ -5,7 +5,8 @@ import { AreaManager } from '../components/AreaManager';
 import { Spinner } from '../components/ui';
 import { UniverseCanvas } from '../components/UniverseCanvas';
 import { formatDuration, pct } from '../lib/format';
-import { COLORS } from '../lib/palette';
+import { COLORS, tone } from '../lib/palette';
+import { Icon } from '../components/Icon';
 
 const TREND = { growing: 'Crescendo', steady: 'Estável', shrinking: 'Encolhendo — retome para recuperar' } as const;
 
@@ -20,8 +21,8 @@ export function UniversePage() {
     return (
       <div className="rounded-2xl border border-dashed border-line px-6 py-16 text-center">
         <p className="font-display text-lg font-semibold">Nenhuma esfera por aqui ainda</p>
-        <p className="mx-auto mt-1 max-w-md text-sm text-muted">Cada área da vida (estudo, saúde, esportes…) vira uma esfera assim que ganha um hábito ou uma atividade, e cresce conforme você investe tempo.</p>
-        <Link to="/" className="mt-5 inline-block rounded-lg bg-gold px-4 py-2.5 text-sm font-semibold text-[#1a1200]">Criar hábito ou atividade</Link>
+        <p className="mx-auto mt-1 max-w-md text-sm text-muted">Cada área da vida (estudo, saúde, esportes…) vira uma esfera assim que ganha um hábito ou um hobby, e cresce conforme você investe tempo.</p>
+        <Link to="/" className="mt-5 inline-block rounded-lg bg-gold px-4 py-2.5 text-sm font-semibold text-on-gold">Criar hábito ou hobby</Link>
       </div>
     );
   }
@@ -34,7 +35,7 @@ export function UniversePage() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="font-display text-2xl font-semibold">Seu universo</h1>
-          <p className="mb-5 text-sm text-muted">Cada esfera é uma área da vida. Hábitos e atividades dentro dela a fazem crescer; o anel é o progresso de hoje.</p>
+          <p className="mb-5 text-sm text-muted">Cada esfera é uma área da vida. Hábitos e hobbies dentro dela a fazem crescer; o anel é o progresso de hoje.</p>
         </div>
         <button className="rounded-lg border border-line bg-panel px-3.5 py-2 text-sm font-semibold text-muted hover:text-ink" onClick={() => setManaging(true)}>Gerenciar áreas</button>
       </div>
@@ -44,10 +45,10 @@ export function UniversePage() {
       {selected ? (
         <section className="mt-5 rounded-2xl border border-line bg-panel p-5" aria-live="polite">
           <div className="mb-4 flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-full text-xl" style={{ background: `${COLORS[selected.color]}33` }} aria-hidden>{selected.icon}</div>
+            <div className="flex h-11 w-11 items-center justify-center rounded-full" style={{ background: `${COLORS[selected.color]}33`, color: tone(COLORS[selected.color]) }} aria-hidden><Icon name={selected.icon} size={22} /></div>
             <div>
               <div className="font-display text-lg font-semibold">{selected.name}</div>
-              <div className="text-xs uppercase tracking-wide text-muted">{selected.habits.length} {selected.habits.length === 1 ? 'hábito' : 'hábitos'} · {selected.activities.length} {selected.activities.length === 1 ? 'atividade' : 'atividades'} · {TREND[selected.trend]}</div>
+              <div className="text-xs text-muted">{selected.habits.length} {selected.habits.length === 1 ? 'hábito' : 'hábitos'} · {selected.activities.length} {selected.activities.length === 1 ? 'hobby' : 'hobbies'} · {TREND[selected.trend]}</div>
             </div>
           </div>
           <dl className="grid grid-cols-2 gap-3 md:grid-cols-4">
@@ -58,7 +59,7 @@ export function UniversePage() {
               [`${selected.activeDays}`, 'Dias ativos'],
             ].map(([v, l]) => (
               <div key={l} className="rounded-xl bg-panel2 p-3.5">
-                <dd className="font-mono text-xl font-bold" style={{ color: l.startsWith('Dias seguidos') ? COLORS[selected.color] : undefined }}>{v}</dd>
+                <dd className="font-mono text-xl font-bold" style={{ color: l.startsWith('Dias seguidos') ? tone(COLORS[selected.color]) : undefined }}>{v}</dd>
                 <dt className="mt-0.5 text-xs text-muted">{l}</dt>
               </div>
             ))}
@@ -66,15 +67,15 @@ export function UniversePage() {
           <div className="mt-4 grid gap-3 md:grid-cols-2">
             {[
               ['Hábitos', selected.habits.map((x) => ({ ...x, extra: x.streak > 0 ? `${x.streak}d seguidos` : '' }))],
-              ['Atividades', selected.activities.map((x) => ({ ...x, extra: '' }))],
+              ['Hobbies', selected.activities.map((x) => ({ ...x, extra: '' }))],
             ].map(([title, items]) => (
               <div key={title as string} className="rounded-xl bg-panel2 p-3.5">
-                <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">{title as string}</h3>
+                <h3 className="mb-2 text-xs font-semibold text-muted">{title as string}</h3>
                 {(items as { id: number; name: string; icon: string; totalSeconds: number; extra: string }[]).length ? (
                   <ul className="space-y-1.5 text-sm">
                     {(items as { id: number; name: string; icon: string; totalSeconds: number; extra: string }[]).map((x) => (
                       <li key={x.id} className="flex items-center justify-between gap-2">
-                        <span className="truncate"><span className="mr-2" aria-hidden>{x.icon}</span>{x.name}</span>
+                        <span className="truncate"><Icon name={x.icon} size={15} className="mr-2 inline align-text-bottom" />{x.name}</span>
                         <span className="shrink-0 font-mono text-xs text-muted">{formatDuration(x.totalSeconds)}{x.extra && ` · ${x.extra}`}</span>
                       </li>
                     ))}
