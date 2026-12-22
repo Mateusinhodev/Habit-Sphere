@@ -63,7 +63,7 @@ Todas as rotas (exceto `/auth/*` e `/health`) exigem `Authorization: Bearer <tok
 | POST | `/auth/register`, `/auth/login` | Cadastro e login (JWT 7 dias). Login tem limite de tentativas via Redis |
 | GET | `/auth/me` | Usuário atual |
 | GET/POST | `/habits` | Lista / cria (máx. 10 ativos) |
-| PATCH/DELETE | `/habits/:id` | Edita / **exclui definitivamente** (apaga o histórico) |
+| PATCH/DELETE | `/habits/:id` | Edita / **exclui definitivamente** (apaga o histórico). `times` = horários do dia (`["08:00","19:30"]`, até 6; vazio/`null` = sem horário) |
 | GET/POST | `/areas` | Lista / cria áreas da vida (máx. 12) |
 | PATCH/DELETE | `/areas/:id` | Edita / exclui (só se estiver vazia; senão 409 `AREA_NOT_EMPTY`) |
 | GET/POST | `/activities` | Atividades avulsas (sem meta), cada uma numa área |
@@ -97,7 +97,8 @@ O documento original deixa alguns pontos em aberto. Estas são as escolhas feita
 - **Exclusão é definitiva** (hábito, atividade, área) e pede confirmação em dois passos. Uma área só pode ser excluída quando não tem hábitos nem atividades.
 - **Migrações:** `npm run migrate` (ou simplesmente iniciar a API) aplica as pendentes. A 002 converte bancos antigos: categorias viram áreas.
 - **Afazeres:** três listas fixas — *Trabalho* (cada tarefa leva o nome do trabalho), *Pessoal* e *Casa*. Cada tarefa pode ter **prazo**. Pendente aparece até ser concluída; com prazo vencido fica marcada como **atrasada** ("atrasada há N dias"). Concluída **some** da lista (fica só em "Concluídas hoje", para desfazer). Cada lista pode ser **fechada** (some do Painel e dos avisos) e reaberta em "Listas fechadas".
-- **Avisos de prazo:** o sino no topo lista as tarefas atrasadas e as que vencem hoje ou amanhã (o número vermelho conta atrasadas + hoje). Se o usuário permitir, o navegador também mostra uma notificação uma vez por tarefa/estado/dia. Os avisos do navegador funcionam **com o Habit Sphere aberto em alguma aba** (a lista é atualizada a cada minuto). Aviso com o site fechado exigiria Web Push (service worker + chaves VAPID + envio pelo servidor), ainda não implementado.
+- **Horários e vezes ao dia (hábitos):** cada hábito pode ter de 1 a 6 horários no dia (a quantidade de horários é o número de vezes ao dia). A meta diária continua sendo o **total** do dia, não por vez. A *n*-ésima vez conta como feita quando existem *n* sessões do dia (cronômetro ou manual) com pelo menos 1 min. O lembrete de um hábito dispara quando chega o horário da próxima vez ainda não feita, enquanto a meta do dia não estiver cumprida e o cronômetro não estiver rodando; só há um lembrete por hábito (o do primeiro horário pendente). Só em dias agendados do hábito. Os horários seguem o fuso do usuário.
+- **Avisos (sino):** o sino no topo lista os hábitos na hora e as tarefas atrasadas e as que vencem hoje ou amanhã (o número vermelho conta atrasadas + hoje). Se o usuário permitir, o navegador também mostra uma notificação uma vez por tarefa/estado/dia. Os avisos do navegador funcionam **com o Habit Sphere aberto em alguma aba** (a lista é atualizada a cada minuto). Aviso com o site fechado exigiria Web Push (service worker + chaves VAPID + envio pelo servidor), ainda não implementado.
 - **Cache (Redis):** universo e relatórios por 2 min, invalidado a cada escrita. Se o Redis cair, a API segue funcionando sem cache.
 
 ## Deploy
