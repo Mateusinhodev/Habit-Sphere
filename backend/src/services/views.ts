@@ -133,9 +133,11 @@ export async function getUniverse(user: AuthUser) {
   };
 }
 
-export type ReportPeriod = 'daily' | 'weekly' | 'monthly';
+export type ReportPeriod = 'daily' | 'weekly' | 'monthly' | 'yearly' | 'custom';
 
-export function reportRange(period: ReportPeriod, anchor: string): { from: string; to: string } {
+export function reportRange(period: ReportPeriod, anchor: string, custom?: { from: string; to: string }): { from: string; to: string } {
+  if (period === 'custom' && custom) return custom;
+  if (period === 'yearly') return { from: `${anchor.slice(0, 4)}-01-01`, to: `${anchor.slice(0, 4)}-12-31` };
   if (period === 'daily') return { from: anchor, to: anchor };
   if (period === 'weekly') {
     const from = startOfWeek(anchor);
@@ -144,10 +146,10 @@ export function reportRange(period: ReportPeriod, anchor: string): { from: strin
   return monthRange(anchor);
 }
 
-export async function getReport(user: AuthUser, period: ReportPeriod, anchorDay?: string) {
+export async function getReport(user: AuthUser, period: ReportPeriod, anchorDay?: string, custom?: { from: string; to: string }) {
   const stats = await loadUserStats(user);
   const anchor = anchorDay ?? stats.today;
-  const { from, to } = reportRange(period, anchor);
+  const { from, to } = reportRange(period, anchor, custom);
   const upTo = to < stats.today ? to : stats.today; // não conta dias futuros
 
   const perHabit = stats.habits.map((hs: HabitStats) => {

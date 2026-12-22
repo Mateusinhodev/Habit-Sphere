@@ -294,16 +294,33 @@ export function countPerfectWeeks(stats: UserStats, lookbackWeeks = 12): number 
   return perfect;
 }
 
-export function toAchievementStats(stats: UserStats): AchievementStats {
+/** Parte das estatísticas de conquistas que sai só de hábitos e hobbies (o resto vem do banco, em services/achievements). */
+export function toAchievementStats(stats: UserStats): Pick<AchievementStats, 'bestStreak' | 'maxHabitSeconds' | 'perfectWeeks' | 'timerCompletedDays' | 'totalCompletedDays' | 'totalSeconds' | 'hobbySeconds' | 'maxDaySeconds' | 'activeDays' | 'overallBestStreak' | 'habitCount' | 'hobbyCount' | 'areasWithTime'> {
   let maxHabitSeconds = 0;
   let totalCompletedDays = 0;
   let timerCompletedDays = 0;
-  for (const rows of stats.daysByHabit.values()) {
-    maxHabitSeconds = Math.max(maxHabitSeconds, rows.reduce((s, r) => s + r.seconds, 0));
+  let totalSeconds = 0;
+  let hobbySeconds = 0;
+  const perDay = new Map<string, number>();
+  const areas = new Set<number>();
+  for (const [habitId, rows] of stats.daysByHabit) {
+    const sum = rows.reduce((t, r) => t + r.seconds, 0);
+    maxHabitSeconds = Math.max(maxHabitSeconds, sum);
+    totalSeconds += sum;
+    const area = stats.habitArea.get(habitId);
+    if (sum > 0 && area !== undefined) areas.add(area);
     for (const r of rows) {
+      if (r.seconds > 0) perDay.set(r.day, (perDay.get(r.day) ?? 0) + r.seconds);
       if (!r.completed) continue;
       totalCompletedDays += 1;
       if (r.timerSeconds > 0) timerCompletedDays += 1;
+    }
+  }
+  for (const rows of stats.activityDays.values()) {
+    for (const r of rows) {
+      hobbySeconds += r.seconds;
+      totalSeconds += r.seconds;
+      if (r.seconds > 0) perDay.set(r.day, (perDay.get(r.day) ?? 0) + r.seconds);
     }
   }
   return {
@@ -312,5 +329,13 @@ export function toAchievementStats(stats: UserStats): AchievementStats {
     perfectWeeks: countPerfectWeeks(stats),
     timerCompletedDays,
     totalCompletedDays,
+    totalSeconds,
+    hobbySeconds,
+    maxDaySeconds: Math.max(0, ...perDay.values()),
+    activeDays: perDay.size,
+    overallBestStreak: stats.overall.best,
+    habitCount: stats.habits.length,
+    hobbyCount: stats.activities.length,
+    areasWithTime: areas.size,
   };
 }
