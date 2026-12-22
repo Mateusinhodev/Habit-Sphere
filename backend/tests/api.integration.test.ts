@@ -338,6 +338,32 @@ describe.skipIf(!enabled)('API (integração)', () => {
     expect(d.streak.current).toBe(1);
   });
 
+  it('horários e vezes ao dia dos hábitos', async () => {
+    const areaB = (await call('GET', '/areas', undefined, tokenB)).body.areas[0].id;
+    const base = { name: 'Hidratar', areaId: areaB, icon: '💧', minMinutes: 20, weekdays: all };
+    expect((await call('POST', '/habits', { ...base, times: ['25:00'] }, tokenB)).status).toBe(400);
+    expect((await call('POST', '/habits', { ...base, times: ['8:00'] }, tokenB)).status).toBe(400);
+    expect((await call('POST', '/habits', { ...base, times: ['07:00', '08:00', '09:00', '10:00', '11:00', '12:00', '13:00'] }, tokenB)).status).toBe(400);
+    // duplicados e fora de ordem são normalizados
+    const created = await call('POST', '/habits', { ...base, times: ['19:30', '08:00', '08:00'] }, tokenB);
+    expect(created.status).toBe(201);
+    expect(created.body.habit.times).toEqual(['08:00', '19:30']);
+    const id = created.body.habit.id;
+    let d = (await call('GET', '/dashboard', undefined, tokenB)).body.habits.find((h: any) => h.id === id);
+    expect(d).toMatchObject({ times: ['08:00', '19:30'], timesDone: 0 });
+    // uma sessão de 10 min conta como 1 vez; uma de 20 s não conta
+    const end = Date.now() - 120_000;
+    await call('POST', `/habits/${id}/manual`, { startedAt: new Date(end - 600_000).toISOString(), endedAt: new Date(end).toISOString() }, tokenB);
+    await call('POST', `/habits/${id}/manual`, { startedAt: new Date(end - 700_000 - 20_000).toISOString(), endedAt: new Date(end - 700_000).toISOString() }, tokenB);
+    d = (await call('GET', '/dashboard', undefined, tokenB)).body.habits.find((h: any) => h.id === id);
+    expect(d.timesDone).toBe(1);
+    // editar horários e remover (null)
+    expect((await call('PATCH', `/habits/${id}`, { times: ['06:30'] }, tokenB)).body.habit.times).toEqual(['06:30']);
+    expect((await call('PATCH', `/habits/${id}`, { name: 'Hidratar!' }, tokenB)).body.habit.times).toEqual(['06:30']);
+    expect((await call('PATCH', `/habits/${id}`, { times: null }, tokenB)).body.habit.times).toEqual([]);
+    expect((await call('POST', '/habits', base, tokenB)).body.habit.times).toEqual([]);
+  });
+
   it('limite de 10 hábitos ativos', async () => {
     for (let i = 0; i < 9; i++) expect((await call('POST', '/habits', habit(`H${i}`, 10, areas['Estudo']))).status).toBe(201);
     expect((await call('POST', '/habits', habit('Extra', 10, areas['Estudo']))).body.error.code).toBe('HABIT_LIMIT');
