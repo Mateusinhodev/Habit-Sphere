@@ -8,6 +8,7 @@ import { authRouter } from './routes/auth';
 import { activitiesRouter } from './routes/activities';
 import { areasRouter } from './routes/areas';
 import { habitsRouter } from './routes/habits';
+import { todosRouter } from './routes/todos';
 import { insightsRouter } from './routes/insights';
 
 export function createApp() {
@@ -22,6 +23,7 @@ export function createApp() {
   app.use('/habits', requireAuth, habitsRouter);
   app.use('/areas', requireAuth, areasRouter);
   app.use('/activities', requireAuth, activitiesRouter);
+  app.use('/todos', requireAuth, todosRouter);
   app.use('/', requireAuth, insightsRouter);
 
   app.use((_req, res) => res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Rota não encontrada.' } }));

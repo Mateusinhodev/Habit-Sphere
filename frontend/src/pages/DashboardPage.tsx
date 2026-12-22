@@ -4,6 +4,7 @@ import type { DashboardActivity, DashboardHabit } from '../api/types';
 import { ActivityForm } from '../components/ActivityForm';
 import { AreaManager } from '../components/AreaManager';
 import { HabitForm } from '../components/HabitForm';
+import { TodoSection } from '../components/TodoSection';
 import { ManualForm, type ManualTarget } from '../components/ManualForm';
 import { btnGhost, btnPrimary, Spinner, useNow } from '../components/ui';
 import { formatClock, formatDuration, longDate } from '../lib/format';
@@ -140,7 +141,7 @@ export function DashboardPage() {
         <StatCard icon="▶️" value={s.inProgress} label="Em andamento" />
         <StatCard icon="⏱️" value={formatDuration(s.totalSeconds)} label="Tempo investido" />
         <StatCard icon="📊" value={`${s.completionPercent}%`} label="Conclusão do dia" />
-        <StatCard icon="🔥" value={data.streak.current} label={`Dias ativos seguidos · recorde ${data.streak.best}`} />
+        <StatCard icon="🔥" value={data.streak.current} label={`Dias seguidos com 100% dos hábitos · recorde ${data.streak.best}`} />
       </section>
 
       <div className="mb-3 flex items-center justify-between">
@@ -196,6 +197,8 @@ export function DashboardPage() {
           ))}
         </ul>
       )}
+
+      <TodoSection />
 
       {creating && <HabitForm onClose={() => setCreating(false)} onManageAreas={() => setAreasOpen(true)} />}
       {editingHabit && <HabitForm habit={editingHabit} onClose={() => setEditing(null)} onManageAreas={() => setAreasOpen(true)} />}

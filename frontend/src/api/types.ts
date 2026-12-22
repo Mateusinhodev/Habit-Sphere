@@ -192,3 +192,32 @@ export interface RecordResult {
   justCompleted: boolean;
   newAchievements: Achievement[];
 }
+
+export type TodoKind = 'personal' | 'home' | 'work';
+
+export interface TodoItem {
+  id: number;
+  title: string;
+  /** nome do trabalho (só na lista Trabalho) */
+  tag: string | null;
+  dueDay: string | null;
+  /** dias até o prazo: 0 = hoje, negativo = atrasada, null = sem prazo */
+  daysUntil: number | null;
+  overdue: boolean;
+}
+
+export interface TodoList {
+  id: number;
+  kind: TodoKind;
+  name: string;
+  hidden: boolean;
+  items: TodoItem[];
+  doneToday: TodoItem[];
+  pending: number;
+  overdue: number;
+}
+
+export interface Todos {
+  date: string;
+  lists: TodoList[];
+}

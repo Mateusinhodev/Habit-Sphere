@@ -248,6 +248,96 @@ describe.skipIf(!enabled)('API (integração)', () => {
     expect((await call('DELETE', `/areas/${areas['Esportes']}`)).status).toBe(204);
   });
 
+  it('afazeres: listas fixas, prazo, atraso, concluídas somem, fechar/reabrir e isolamento', async () => {
+    const get = async (token = tokenA) => (await call('GET', '/todos', undefined, token)).body;
+    const ymd = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+    let t = await get();
+    expect(t.lists.map((l: any) => `${l.kind}:${l.name}`)).toEqual(['work:Trabalho', 'personal:Pessoal', 'home:Casa']);
+    const [trab, pess, casa] = t.lists.map((l: any) => l.id);
+
+    // validação
+    expect((await call('POST', `/todos/lists/${pess}/items`, { title: '  ' })).status).toBe(400);
+    expect((await call('POST', `/todos/lists/${pess}/items`, { title: 'x', dueDay: '2020-01-01' })).body.error.code).toBe('TODO_DUE_PAST');
+    expect((await call('POST', `/todos/lists/${pess}/items`, { title: 'x', dueDay: 'amanhã' })).status).toBe(400);
+
+    // criar com e sem prazo; tag só vale no Trabalho
+    await call('POST', `/todos/lists/${pess}/items`, { title: 'Sem prazo', tag: 'ignorada' });
+    await call('POST', `/todos/lists/${pess}/items`, { title: 'Em 5 dias', dueDay: ymd(5) });
+    t = (await call('POST', `/todos/lists/${trab}/items`, { title: 'Relatório', dueDay: ymd(1), tag: 'Empresa X' })).body;
+    await call('POST', `/todos/lists/${casa}/items`, { title: 'Lavar louça' });
+    t = await get();
+    const pessoal = t.lists.find((l: any) => l.id === pess);
+    expect(pessoal.items.map((i: any) => i.title)).toEqual(['Em 5 dias', 'Sem prazo']); // com prazo primeiro, por data
+    expect(pessoal.items[0].daysUntil).toBe(5);
+    expect(pessoal.items[1].tag).toBeNull();
+    const rel = t.lists.find((l: any) => l.id === trab).items[0];
+    expect(rel).toMatchObject({ title: 'Relatório', tag: 'Empresa X', daysUntil: 1, overdue: false });
+
+    // atrasada: prazo no passado (forçado no banco) aparece com overdue
+    await pool.query('UPDATE todo_items SET due_day = DATE_SUB(due_day, INTERVAL 3 DAY) WHERE id=?', [rel.id]);
+    t = await get();
+    const late = t.lists.find((l: any) => l.id === trab);
+    expect(late.items[0]).toMatchObject({ overdue: true, daysUntil: 2 - 4 });
+    expect(late.overdue).toBe(1);
+
+    // concluir: some da lista, fica só em "doneToday" (para desfazer)
+    t = (await call('PATCH', `/todos/items/${rel.id}`, { done: true })).body;
+    let w = t.lists.find((l: any) => l.id === trab);
+    expect(w.items).toHaveLength(0);
+    expect(w.doneToday.map((i: any) => i.title)).toEqual(['Relatório']);
+    expect(w.overdue).toBe(0);
+    // concluída em dia anterior não aparece mais
+    await pool.query("UPDATE todo_items SET done_day = DATE_SUB(done_day, INTERVAL 1 DAY) WHERE id=?", [rel.id]);
+    expect((await get()).lists.find((l: any) => l.id === trab).doneToday).toHaveLength(0);
+    // desfazer
+    await pool.query('UPDATE todo_items SET done_day = DATE_ADD(done_day, INTERVAL 1 DAY) WHERE id=?', [rel.id]);
+    t = (await call('PATCH', `/todos/items/${rel.id}`, { done: false })).body;
+    expect(t.lists.find((l: any) => l.id === trab).items).toHaveLength(1);
+
+    // editar prazo e etiqueta
+    t = (await call('PATCH', `/todos/items/${rel.id}`, { dueDay: ymd(10), tag: 'Freelance' })).body;
+    expect(t.lists.find((l: any) => l.id === trab).items[0]).toMatchObject({ daysUntil: 10, tag: 'Freelance' });
+    t = (await call('PATCH', `/todos/items/${rel.id}`, { dueDay: null })).body;
+    expect(t.lists.find((l: any) => l.id === trab).items[0].dueDay).toBeNull();
+
+    // fechar e reabrir; adicionar numa lista fechada reabre
+    t = (await call('PATCH', `/todos/lists/${casa}`, { hidden: true })).body;
+    expect(t.lists.find((l: any) => l.id === casa).hidden).toBe(true);
+    t = (await call('POST', `/todos/lists/${casa}/items`, { title: 'Varrer' })).body;
+    expect(t.lists.find((l: any) => l.id === casa).hidden).toBe(false);
+
+    // excluir tarefa
+    const varrer = t.lists.find((l: any) => l.id === casa).items.find((i: any) => i.title === 'Varrer').id;
+    expect((await call('DELETE', `/todos/items/${varrer}`)).status).toBe(200);
+    expect((await call('DELETE', `/todos/items/${varrer}`)).status).toBe(404);
+
+    // isolamento entre usuários
+    expect((await call('PATCH', `/todos/items/${rel.id}`, { done: true }, tokenB)).status).toBe(404);
+    expect((await call('POST', `/todos/lists/${trab}/items`, { title: 'x' }, tokenB)).status).toBe(404);
+    expect((await call('PATCH', `/todos/lists/${trab}`, { hidden: true }, tokenB)).status).toBe(404);
+    expect((await get(tokenB)).lists.every((l: any) => l.items.length === 0)).toBe(true);
+  });
+
+  it('sequência geral exige 100% dos hábitos e ignora atividades', async () => {
+    // usuário B é limpo: cria 2 hábitos e uma atividade, conclui só um hábito + atividade longa
+    const areasB = (await call('GET', '/areas', undefined, tokenB)).body.areas;
+    const a = areasB[0].id;
+    const h1 = (await call('POST', '/habits', habit('G1', 1, a), tokenB)).body.habit.id;
+    const h2 = (await call('POST', '/habits', habit('G2', 1, a), tokenB)).body.habit.id;
+    const act = (await call('POST', '/activities', { name: 'Bola', areaId: a, icon: '⚽' }, tokenB)).body.activity.id;
+    const range = () => {
+      const e = new Date(Date.now() - 60_000);
+      return { startedAt: new Date(e.getTime() - 20 * 60_000).toISOString(), endedAt: e.toISOString() };
+    };
+    await call('POST', `/habits/${h1}/manual`, range(), tokenB);
+    await call('POST', `/activities/${act}/manual`, range(), tokenB);
+    let d = (await call('GET', '/dashboard', undefined, tokenB)).body;
+    expect(d.streak.current).toBe(0); // falta o h2; atividade não conta
+    await call('POST', `/habits/${h2}/manual`, { startedAt: new Date(Date.now() - 50 * 60_000).toISOString(), endedAt: new Date(Date.now() - 40 * 60_000).toISOString() }, tokenB);
+    d = (await call('GET', '/dashboard', undefined, tokenB)).body;
+    expect(d.streak.current).toBe(1);
+  });
+
   it('limite de 10 hábitos ativos', async () => {
     for (let i = 0; i < 9; i++) expect((await call('POST', '/habits', habit(`H${i}`, 10, areas['Estudo']))).status).toBe(201);
     expect((await call('POST', '/habits', habit('Extra', 10, areas['Estudo']))).body.error.code).toBe('HABIT_LIMIT');

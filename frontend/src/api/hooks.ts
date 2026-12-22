@@ -14,6 +14,7 @@ import type {
   Report,
   ReportPeriod,
   Target,
+  Todos,
   Universe,
 } from './types';
 
@@ -162,5 +163,21 @@ export function useDeleteArea() {
       push('success', 'Área excluída.');
       return refresh();
     },
+  });
+}
+
+// ---------- afazeres ----------
+export const useTodos = () => useQuery({ queryKey: ['todos'], queryFn: () => api<Todos>('/todos'), refetchInterval: 60_000 });
+
+/** Todas as rotas de /todos respondem com o estado completo das listas. */
+export function useTodoAction<V>(request: (v: V) => { path: string; method: string; body?: unknown }) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: V) => {
+      const r = request(v);
+      return api<Todos>(r.path, { method: r.method, body: r.body });
+    },
+    onSuccess: (data) => qc.setQueryData(['todos'], data),
+    onError: useOnError(),
   });
 }
