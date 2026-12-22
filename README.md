@@ -66,7 +66,7 @@ Todas as rotas (exceto `/auth/*` e `/health`) exigem `Authorization: Bearer <tok
 | PATCH/DELETE | `/habits/:id` | Edita / **exclui definitivamente** (apaga o histórico). `times` = horários do dia (`["08:00","19:30"]`, até 6; vazio/`null` = sem horário) |
 | GET/POST | `/areas` | Lista / cria áreas da vida (máx. 12) |
 | PATCH/DELETE | `/areas/:id` | Edita / exclui (só se estiver vazia; senão 409 `AREA_NOT_EMPTY`) |
-| GET/POST | `/activities` | Atividades avulsas (sem meta), cada uma numa área |
+| GET/POST | `/activities` | Hobbies (sem meta nem dias fixos), cada um numa área |
 | PATCH/DELETE | `/activities/:id` | Edita / exclui (apaga o tempo registrado) |
 | POST | `/activities/:id/timer/start` · `/timer/stop` · `/manual` | Igual aos hábitos |
 | POST | `/habits/:id/timer/start` · `/timer/stop` | Inicia / pausa o cronômetro (progresso parcial fica salvo) |
@@ -75,30 +75,59 @@ Todas as rotas (exceto `/auth/*` e `/health`) exigem `Authorization: Bearer <tok
 | PATCH | `/todos/lists/:id` | Fecha/reabre a lista `{ hidden }` |
 | POST | `/todos/lists/:id/items` | Cria tarefa `{ title, dueDay?, tag? }` (`tag` = nome do trabalho, só em Trabalho) |
 | PATCH/DELETE | `/todos/items/:id` | Conclui/desfaz `{ done }`, muda título, prazo e etiqueta / exclui |
+| GET/PATCH | `/settings` | Metas da rotina `{ wakeTime, bedTime, waterGoalMl }` (acordar/dormir em `HH:MM`; água de 500 a 10 000 ml) |
+| GET | `/sleep` | Meta, últimas 14 noites e resumo dos últimos 7 dias (média, metas cumpridas, dívida de sono) |
+| PUT | `/sleep` | Registra/atualiza a noite `{ sleptAt, wokeAt }` (ISO). Uma noite por dia em que a pessoa acordou |
+| DELETE | `/sleep/:id` | Exclui um registro de sono |
+| GET/POST | `/water` | Água de hoje (total, meta, registros, últimos 7 dias) / adiciona `{ ml }` (50 a 2000) |
+| DELETE | `/water/:id` | Desfaz um registro de água |
+| GET/POST | `/goals` | Missões do ano (2027): lista com resumo e `byKind` / cria `{ title, areaId, kind: main\|side, dueDay?, notes?, parentId?, activityId? }` (máx. 120) |
+| PATCH/DELETE | `/goals/:id` | Edita, cumpre/reabre `{ done }` / exclui |
 | GET | `/dashboard` | Resumo do dia + hábitos + cronômetro ativo |
 | GET | `/universe` | Tamanho/estatísticas de cada esfera |
-| GET | `/reports?period=daily\|weekly\|monthly&date=AAAA-MM-DD` | Relatórios |
+| GET | `/reports?period=daily\|weekly\|monthly\|yearly&date=AAAA-MM-DD` ou `period=custom&from=…&to=…` | Relatório de hábitos, áreas e hobbies (período livre: até 366 dias) |
+| GET | `/reports/overview?<mesmos parâmetros>` | Visão geral: hábitos, horários, sono, água, afazeres e missões, série diária e comparação com o período anterior de mesmo tamanho |
+| GET | `/reports/scorecard` | Placar de hoje, da semana e do mês |
+| GET | `/game/profile` | Nível, XP, moedas, XP por fonte, regras e últimos ganhos (a primeira chamada paga o XP de todo o histórico) |
+| GET/POST/PATCH/DELETE | `/game/rewards[/:id]` | Loja: recompensas que o próprio usuário cria, com preço em moedas (máx. 30) |
+| POST | `/game/rewards/:id/redeem` | Troca moedas por uma recompensa (débito atômico; 409 se faltar saldo) |
+| POST/DELETE | `/game/redemptions/:id[/use]` | Marca como usada ou desfaz o resgate (só se ainda não foi usado) |
 | GET | `/achievements` | Conquistas e progresso |
+| GET/POST/PATCH/DELETE | `/meds[/:id]` | Medicamentos, vitaminas e suplementos: horários (1 a 8 por dia), dias da semana, início/fim do tratamento, estoque (máx. 20) |
+| GET | `/meds/today?date=` | Doses do dia (hoje ou um dia passado) com situação: tomada, pulada, na hora, atrasada, a seguir |
+| POST/DELETE | `/meds/:id/doses` | Marca a dose (`{slot, status: taken\|skipped, day?}`) ou desfaz o registro (`?slot=&day=`) |
+| GET | `/meds/history?days=` | Adesão por dia e por medicamento (7 a 180 dias) e sequência de dias completos |
+| GET | `/screen?days=` | Tempo de tela: registros, meta, médias, dias na meta, sequência e apps mais usados |
+| PUT / DELETE | `/screen`, `/screen/:day` | Registra (ou corrige) o tempo de tela de um dia / apaga o registro |
 
 ## Regras de negócio (decisões tomadas)
 
 O documento original deixa alguns pontos em aberto. Estas são as escolhas feitas — todas concentradas em `backend/src/domain/` e fáceis de ajustar:
 
 - **Conclusão:** soma do tempo do dia (cronômetro + manual) ≥ meta. A meta vigente no dia fica gravada em `habit_days.goal_seconds`; editar a meta só afeta de hoje em diante.
-- **Um cronômetro por vez** por usuário (hábitos e atividades juntos) (garantido por índice único no banco). Trava de segurança: sessão do cronômetro é limitada a 12 h.
+- **Um cronômetro por vez** por usuário (hábitos e hobbies juntos) (garantido por índice único no banco). Trava de segurança: sessão do cronômetro é limitada a 12 h.
 - **Registro manual:** até 16 h, últimos 30 dias, sem futuro e sem sobrepor outro registro do mesmo hábito.
 - **Fuso horário:** o "dia" do usuário usa o fuso gravado no cadastro. Uma sessão que cruza a meia-noite conta inteira no dia em que começou.
 - **Sequência (streak):** dias agendados perdidos zeram; dias de folga não quebram; o dia de hoje só quebra depois de passar. A sequência geral do painel ("dias seguidos com 100% dos hábitos") só conta o dia em que **todos** os hábitos agendados foram concluídos; atividades avulsas não entram. Dia sem hábito agendado não soma nem quebra, e hoje só quebra depois de acabar.
 - **Crescimento da esfera** (`domain/growth.ts`): combina dias concluídos, horas acumuladas, sequência, frequência das últimas 4 semanas e uso do cronômetro (bônus de até 10%). Satura suavemente (nunca passa de 100%).
 - **Encolhimento:** depois de 2 dias *agendados* perdidos, a esfera perde 4% por dia perdido, até o piso de 40%. Fins de semana de um hábito de dias úteis não contam.
 - **Conquistas:** 6 marcos em `domain/achievements.ts`. "100 sessões com cronômetro" conta *dias concluídos que usaram o cronômetro*. Conquista obtida nunca é revogada.
-- **Áreas, hábitos e atividades:** o universo é feito de áreas. Todo hábito e toda atividade pertence a uma área e usa a cor dela. Atividades não têm meta nem dias fixos. Uma área vazia não aparece como esfera.
-- **Crescimento da área:** um dia é "ativo" na área com ≥ 10 min somados (hábitos + atividades) ou um hábito concluído. Depois de 2 dias sem atividade, a esfera encolhe como descrito acima.
-- **Exclusão é definitiva** (hábito, atividade, área) e pede confirmação em dois passos. Uma área só pode ser excluída quando não tem hábitos nem atividades.
+- **Áreas, hábitos e hobbies:** o universo é feito de áreas. Todo hábito e todo hobby (antes chamados de “atividades avulsas”) pertence a uma área e usa a cor dela. Hobbies não têm meta nem dias fixos. Uma área vazia não aparece como esfera.
+- **Crescimento da área:** um dia é "ativo" na área com ≥ 10 min somados (hábitos + hobbies) ou um hábito concluído. Depois de 2 dias sem atividade, a esfera encolhe como descrito acima.
+- **Ícones:** a interface usa a biblioteca [Lucide](https://lucide.dev) (`lucide-react`, open source, sem CDN). O banco guarda a *chave* do ícone (`book`, `dumbbell`…; lista em `frontend/src/components/Icon.tsx`). Emojis salvos em versões antigas continuam funcionando: são convertidos para o ícone equivalente na hora de exibir. Para incluir um ícone novo, adicione uma linha em `ICON_SET` (e em `PICKER_ICONS` para aparecer no seletor).
+- **Exclusão é definitiva** (hábito, hobby, área) e pede confirmação em dois passos. Uma área só pode ser excluída quando não tem hábitos nem atividades.
 - **Migrações:** `npm run migrate` (ou simplesmente iniciar a API) aplica as pendentes. A 002 converte bancos antigos: categorias viram áreas.
 - **Afazeres:** três listas fixas — *Trabalho* (cada tarefa leva o nome do trabalho), *Pessoal* e *Casa*. Cada tarefa pode ter **prazo**. Pendente aparece até ser concluída; com prazo vencido fica marcada como **atrasada** ("atrasada há N dias"). Concluída **some** da lista (fica só em "Concluídas hoje", para desfazer). Cada lista pode ser **fechada** (some do Painel e dos avisos) e reaberta em "Listas fechadas".
 - **Horários e vezes ao dia (hábitos):** cada hábito pode ter de 1 a 6 horários no dia (a quantidade de horários é o número de vezes ao dia). A meta diária continua sendo o **total** do dia, não por vez. A *n*-ésima vez conta como feita quando existem *n* sessões do dia (cronômetro ou manual) com pelo menos 1 min. O lembrete de um hábito dispara quando chega o horário da próxima vez ainda não feita, enquanto a meta do dia não estiver cumprida e o cronômetro não estiver rodando; só há um lembrete por hábito (o do primeiro horário pendente). Só em dias agendados do hábito. Os horários seguem o fuso do usuário.
+- **Rotina (aba):** monta o dia, para cada dia da semana, com a hora de acordar, a hora de cada vez de cada hábito e a hora de dormir, em ordem. Cada vez dura, por estimativa, a meta diária dividida pelas vezes. Há aviso quando uma vez começa antes da anterior terminar ou cai no horário de sono. Hábitos sem horário ficam numa caixa à parte. No dia de hoje aparecem o marcador "agora" e o estado de cada vez (feita / na hora). Dormir depois da meia-noite funciona (ex.: dormir 01:00).
+- **Sono:** a meta de dormir/acordar precisa dar entre **4 e 12 h** de sono. O registro guarda hora de dormir e de acordar (máx. 20 h, mínimo 30 min, sem futuro, até 60 dias atrás). A noite é do **dia em que acordou**. Meta cumprida = dormiu pelo menos a meta menos 15 min. "Dívida de sono" = soma do que faltou para a meta nos últimos 7 dias.
+- **Água:** meta diária (padrão 2 000 ml), registros rápidos de 200/300/500 ml ou valor livre; limite de 10 L por dia (proteção contra erro de digitação).
+- **Missões do ano (aba Missões):** cada meta é uma missão **principal** (grandes objetivos, nó dourado com coroa, +100 XP) ou **secundária** (nó turquesa com pergaminho, +30 XP). O mapa é radial: o ano no centro, um ramo por área da vida (só áreas com missões) e uma missão por nó. Cumprida fica com anel e ✓ e pode ser reaberta. O XP vem só das missões cumpridas; **um nível a cada 150 XP**, com títulos Novato, Aprendiz, Aventureiro, Veterano, Herói e Lenda (valores e títulos em `frontend/src/lib/goals.ts`). Prazo é opcional e precisa cair em 2027 (`GOAL_YEAR`). Há visão em lista (separada em Principais e Secundárias), filtros e progresso geral. **Ligações:** uma missão secundária pode ficar ligada a uma **missão principal** (`parentId`: ex. cada concurso de “Passar no concurso”, cada livro de “Ler 12 livros”), a um **hobby** (`activityId`: ex. o campeonato municipal ligado ao hobby Futebol) ou **só ao ano de 2027** (sem ligação). Só uma ligação por vez; missão principal não se liga a nada. A secundária ligada a uma principal sempre usa a área dela (e acompanha se a área da principal mudar). A principal mostra o progresso das ligadas (`2/5`) e não vira secundária enquanto tiver ligadas. Excluir a principal ou o hobby não apaga as secundárias: elas ficam ligadas só ao ano. Uma área que ainda tem missões não pode ser excluída. A migration 008 converteu as metas antigas: importância *alta* virou principal; *média* e *baixa* viraram secundárias.
 - **Avisos (sino):** o sino no topo lista os hábitos na hora e as tarefas atrasadas e as que vencem hoje ou amanhã (o número vermelho conta atrasadas + hoje). Se o usuário permitir, o navegador também mostra uma notificação uma vez por tarefa/estado/dia. Os avisos do navegador funcionam **com o Habit Sphere aberto em alguma aba** (a lista é atualizada a cada minuto). Aviso com o site fechado exigiria Web Push (service worker + chaves VAPID + envio pelo servidor), ainda não implementado.
+- **Relatórios:** a pontualidade dos horários usa os horários *atuais* de cada hábito (não há histórico de alterações); a média de água só conta a partir do primeiro registro; `/reports/overview` e `/reports/scorecard` não são cacheados.
+- **Gamificação:** o XP vem de eventos únicos (`xp_events`, chave usuário+tipo+referência): hábito concluído 15, hobby 8, dia perfeito +25, meta de água 8, meta de sono 8, dose tomada 3, dia de tela na meta 10, afazer 8 (4 se atrasado, até 6 por dia), missão principal 100, secundária 30 e conquista 50. 1 XP = 1 moeda. Nível N exige 50·N·(N−1) XP no total. O XP já pago nunca é retirado, mesmo se o usuário desmarcar algo depois. Toda escrita bem-sucedida devolve `gain` (XP novo, nível) e `newAchievements`.
+- **Saúde e foco (seção do Painel, abaixo dos Afazeres):** *Medicamentos e vitaminas*: cada item tem de 1 a 8 horários por dia, dias da semana, início, fim opcional (ou uso contínuo) e estoque opcional. A dose é identificada por (medicamento, dia, posição do horário); marcar de novo apenas corrige o registro. Uma dose fica *na hora* até 60 min depois do horário e depois *atrasada*; dias passados sem registro contam como atrasados. Cada dose tomada gasta 1 unidade do estoque (e desfazer devolve); o aviso de estoque baixo aparece com 7 dias ou menos. Só dá para registrar hoje ou dias passados. As doses na hora ou atrasadas aparecem no sino. *Tempo de tela*: o navegador **não consegue ler** o uso do celular, então o usuário digita o total do dia (horas e minutos, desbloqueios e até 5 apps) a partir do “Tempo de uso” (iPhone) ou do “Bem-estar digital” (Android). A meta diária (30 min a 12 h, padrão 3 h) fica guardada em cada registro, então mudar a meta não reescreve o histórico. É um lembrete e diário, **não** orientação médica. XP: dose tomada 3; dia de tela dentro da meta 10. Conquistas na categoria “Saúde e foco” (migration 011).
+- **Visual:** identidade "Calabouço e ouro" (violeta noturno + ouro), logo com raio na esfera (`components/Logo.tsx`, `public/favicon.svg`), fontes Chakra Petch e Figtree empacotadas via `@fontsource` (sem depender do Google Fonts) e tema escuro/claro com alternador no cabeçalho (salvo em `localStorage`). As cores são variáveis em `src/index.css`; o tema claro só troca os valores em `html[data-theme='light']`. O universo e o mapa de missões ficam sempre escuros (`.space-panel`).
 - **Cache (Redis):** universo e relatórios por 2 min, invalidado a cada escrita. Se o Redis cair, a API segue funcionando sem cache.
 
 ## Deploy
