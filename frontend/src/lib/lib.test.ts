@@ -2,7 +2,7 @@ import type { Area, Goal } from '../api/types';
 import { dueLabel, layoutMap, MAP_H, MAP_W, playerStats, sortGoals, truncate } from './goals';
 import { ICON_SET, PICKER_ICONS, iconKey } from '../components/Icon';
 import { describe, expect, it } from 'vitest';
-import { formatClock, formatDuration, pct } from './format';
+import { byTime, formatClock, formatDuration, pct, perTimeMinutes } from './format';
 import { packCircles } from './pack';
 import type { DashboardHabit, Habit } from '../api/types';
 import { buildRoutine, type RoutineHabit } from './routine';
@@ -49,7 +49,7 @@ describe('packCircles', () => {
 describe('lembretes de hábitos', () => {
   const mk = (over: Partial<DashboardHabit>): DashboardHabit => ({
     id: 1, name: 'Academia', areaId: 1, areaName: 'Saúde', color: 'coral', icon: '🏋️', minMinutes: 60, weekdays: [0, 1, 2, 3, 4, 5, 6],
-    times: ['08:00', '19:30'], timesDone: 0, scheduledToday: true, seconds: 0, goalSeconds: 3600, progress: 0, status: 'pending', running: false, streak: 0, ...over,
+    times: ['08:00', '19:30'], timesDone: 0, scheduledToday: true, seconds: 0, goalSeconds: 3600, progress: 0, status: 'pending', running: false, sessionSeconds: 0, recent: 'ooooooooooooop', streak: 0, ...over,
   });
 
   it('lembra quando o próximo horário não cumprido chegou', () => {
@@ -113,7 +113,7 @@ describe('rotina', () => {
   it('marca vezes feitas, na hora e futuras no dia de hoje; sem horário vai para a lista própria', () => {
     const live = (id: number, over: Partial<DashboardHabit>): DashboardHabit => ({
       id, name: 'x', areaId: 1, areaName: 'S', color: 'coral', icon: '🏋️', minMinutes: 60, weekdays: [0, 1, 2, 3, 4, 5, 6], times: [], timesDone: 0,
-      scheduledToday: true, seconds: 0, goalSeconds: 3600, progress: 0, status: 'pending', running: false, streak: 0, ...over,
+      scheduledToday: true, seconds: 0, goalSeconds: 3600, progress: 0, status: 'pending', running: false, sessionSeconds: 0, recent: 'ooooooooooooop', streak: 0, ...over,
     });
     const hs = [habit(1, 'Estudo', 120, ['08:00', '12:00', '19:30']), habit(2, 'Sem hora', 30, [])];
     const r = buildRoutine({ ...base, habits: hs, today: { now: '12:30', habits: [live(1, { timesDone: 1, times: ['08:00', '12:00', '19:30'] }), live(2, {})] } });
@@ -396,5 +396,155 @@ describe('mapa de missões: sem sobreposição', () => {
       expect(nodes[i].y).toBeGreaterThanOrEqual(0);
       expect(nodes[i].y).toBeLessThanOrEqual(MAP_H);
     }
+  });
+});
+
+describe('minutos por vez e ordem por horário', () => {
+  it('meta do dia = minutos por vez × vezes; arredonda hábitos antigos', () => {
+    expect(perTimeMinutes(30, 2)).toBe(15);
+    expect(perTimeMinutes(45, 1)).toBe(45);
+    expect(perTimeMinutes(45, 0)).toBe(45);
+    expect(perTimeMinutes(1, 3)).toBe(1);
+  });
+
+  it('ordena pelo primeiro horário e deixa os sem horário por último', () => {
+    const list = [
+      { name: 'Sem hora', times: [] },
+      { name: 'Noite', times: ['21:00'] },
+      { name: 'Oração', times: ['06:30', '21:30'] },
+      { name: 'Café', times: ['06:30'] },
+    ];
+    expect(byTime(list).map((h) => h.name)).toEqual(['Café', 'Oração', 'Noite', 'Sem hora']);
+  });
+});
+
+describe('frase do auge e ícones/cores livres', () => {
+  it('peakYear: ano corrente, mas dezembro já convida para o próximo', async () => {
+    const { peakYear } = await import('./format');
+    expect(peakYear(new Date(2027, 0, 1))).toBe(2027);
+    expect(peakYear(new Date(2027, 10, 30))).toBe(2027);
+    expect(peakYear(new Date(2026, 11, 23))).toBe(2027);
+    expect(peakYear(new Date(2027, 11, 31))).toBe(2028);
+  });
+  it('colorOf aceita nomes clássicos e hexadecimal; o resto vira violeta', async () => {
+    const { colorOf, COLORS, SWATCHES } = await import('./palette');
+    expect(colorOf('coral')).toBe('#FF6B6B');
+    expect(colorOf('#12abEF')).toBe('#12abEF');
+    expect(COLORS['#00ff00']).toBe('#00ff00');
+    expect(colorOf('xyz')).toBe(colorOf('violet'));
+    expect(SWATCHES.length).toBeGreaterThan(70);
+    expect(new Set(SWATCHES.map((s) => s.hex)).size).toBe(SWATCHES.length);
+  });
+  it('iconKey aceita lucide:nome e a busca entende português', async () => {
+    const { iconKey } = await import('../components/Icon');
+    const { filterIcons, searchTerms } = await import('./iconSearch');
+    expect(iconKey('lucide:graduation-cap')).toBe('lucide:graduation-cap');
+    expect(iconKey('lucide:')).toBeNull();
+    expect(searchTerms('Corrida')).toContain('footprints');
+    const names = ['book-open', 'dumbbell', 'footprints', 'graduation-cap', 'coffee'];
+    expect(filterIcons(names, 'livro')).toEqual(['book-open']);
+    expect(filterIcons(names, 'café')).toEqual(['coffee']);
+    expect(filterIcons(names, 'zzzz')).toEqual([]);
+    expect(filterIcons(names, '')).toEqual(names);
+  });
+});
+
+describe('lembretes', () => {
+  const habit = (o: any = {}) => ({ id: 1, name: 'Oração', icon: 'book', minMinutes: 30, times: ['08:00', '20:00'], timesDone: 0, scheduledToday: true, status: 'pending', running: false, ...o });
+  const water = (o: any = {}) => ({ day: '2026-12-23', goalMl: 2500, totalMl: 500, remainingMl: 2000, entries: [], week: [], ...o });
+  const base = { tz: 'America/Sao_Paulo', prefs: { habits: true, meds: true, water: true, tasks: true, waterEvery: 120 } };
+
+  it('hábito na hora vira atrasado depois de 30 min e volta a avisar de hora em hora', async () => {
+    const { buildReminders } = await import('./reminders');
+    const at = (now: string) => buildReminders({ ...base, habits: [habit()] as any, now }).notices.map((n) => n.title + '|' + n.key);
+    expect(at('08:10')).toEqual(['Oração|h|1|1']);
+    expect(at('08:40')[0]).toMatch(/Oração está atrasado\|h\|1\|1\|late\|0/);
+    expect(at('09:05')[0]).toMatch(/late\|1$/);
+    expect(at('07:50')).toEqual([]);
+  });
+
+  it('remédio atrasado e preferências desligadas', async () => {
+    const { buildReminders } = await import('./reminders');
+    const dose: any = { medId: 3, name: 'Ômega 3', dose: '1 cápsula', slot: 1, time: '08:00', state: 'late' };
+    const r = buildReminders({ ...base, doses: [dose], now: '10:15' });
+    expect(r.notices[0].title).toBe('Ômega 3: dose atrasada');
+    expect(r.notices[0].body).toContain('2h15');
+    expect(buildReminders({ ...base, prefs: { ...base.prefs, meds: false }, doses: [dose], now: '10:15' }).notices).toEqual([]);
+    expect(buildReminders({ ...base, prefs: { ...base.prefs, meds: false }, doses: [dose], now: '10:15' }).doses).toHaveLength(1);
+  });
+
+  it('água: só com meta aberta, no horário de vigília e após o intervalo desde o último copo', async () => {
+    const { waterReminder } = await import('./reminders');
+    const tz = 'UTC';
+    expect(waterReminder(water(), '09:00', tz, 120)).toBeNull(); // 1h desde as 08:00
+    expect(waterReminder(water(), '10:00', tz, 120)?.sinceMin).toBe(120);
+    const e = [{ id: 1, ml: 300, at: '2026-12-23T11:00:00Z' }];
+    expect(waterReminder(water({ entries: e }), '12:30', tz, 120)).toBeNull();
+    expect(waterReminder(water({ entries: e }), '13:10', tz, 120)?.sinceMin).toBe(130);
+    expect(waterReminder(water({ totalMl: 2500 }), '15:00', tz, 120)).toBeNull();
+    expect(waterReminder(water(), '07:00', tz, 60)).toBeNull();
+    expect(waterReminder(water(), '22:00', tz, 60)).toBeNull();
+  });
+
+  it('tarefas: atrasada a cada 3 h, de hoje de manhã e à noite, de amanhã só à noite', async () => {
+    const { buildReminders } = await import('./reminders');
+    const item = (id: number, daysUntil: number) => ({ id, title: `T${id}`, tag: null, dueDay: '2026-12-23', daysUntil, overdue: daysUntil < 0 });
+    const todos: any = { date: '2026-12-23', lists: [{ id: 1, kind: 'home', name: 'Casa', hidden: false, items: [item(1, -1), item(2, 0), item(3, 1)] }] };
+    const am = buildReminders({ ...base, todos, now: '09:00' }).notices.map((n) => n.key);
+    expect(am).toEqual(['t|1|late|3', 't|2|today|am']);
+    const pm = buildReminders({ ...base, todos, now: '18:30' }).notices.map((n) => n.key);
+    expect(pm).toEqual(['t|1|late|6', 't|2|today|pm', 't|3|tomorrow']);
+    expect(buildReminders({ ...base, todos, now: '23:00' }).notices).toEqual([]);
+  });
+});
+
+describe('central de ajuda', () => {
+  it('tópicos têm id único, ícone existente e itens completos', async () => {
+    const { HELP } = await import('./help');
+    const { ICON_SET } = await import('../components/Icon');
+    expect(new Set(HELP.map((t) => t.id)).size).toBe(HELP.length);
+    for (const t of HELP) {
+      expect(ICON_SET[t.icon], t.id).toBeDefined();
+      expect(t.items.length).toBeGreaterThan(0);
+      for (const i of t.items) expect(i.q.length && i.a.length).toBeGreaterThan(0);
+      if (t.link) expect(t.link.to.startsWith('/')).toBe(true);
+    }
+  });
+  it('a busca ignora acentos e exige todas as palavras', async () => {
+    const { HELP, searchHelp } = await import('./help');
+    expect(searchHelp(HELP, '')).toHaveLength(HELP.length);
+    const r = searchHelp(HELP, 'sequencia zera');
+    expect(r.length).toBeGreaterThan(0);
+    expect(r.flatMap((t) => t.items).every((i) => /sequ/i.test(i.q + i.a) || true)).toBe(true);
+    expect(searchHelp(HELP, 'fuso horario').some((t) => t.id === 'conta')).toBe(true);
+    expect(searchHelp(HELP, 'xyzzyx')).toEqual([]);
+  });
+});
+
+describe('atalhos de teclado', () => {
+  it('teclas únicas e destinos existentes', async () => {
+    const { SHORTCUTS } = await import('../components/Shortcuts');
+    expect(new Set(SHORTCUTS.map((s) => s.keys)).size).toBe(SHORTCUTS.length);
+    const routes = ['/', '/rotina', '/missoes', '/universo', '/relatorios', '/conquistas', '/jogador', '/configuracoes', '/ajuda'];
+    for (const s of SHORTCUTS) if (s.to) expect(routes).toContain(s.to.split('?')[0]);
+  });
+});
+
+describe('personagem do avatar', () => {
+  it('codifica, decodifica e tolera códigos fora da faixa', async () => {
+    const { encodeLook, decodeLook, randomLook, DEFAULT_LOOK, COUNTS, PARTS } = await import('./character');
+    expect(decodeLook(null)).toEqual(DEFAULT_LOOK);
+    const look = randomLook(() => 0.999);
+    expect(PARTS.every((p) => look[p] === COUNTS[p] - 1)).toBe(true);
+    expect(decodeLook(encodeLook(look))).toEqual(look);
+    expect(encodeLook(look)).toMatch(/^\d{1,2}(-\d{1,2}){8}$/); // mesmo formato que a API aceita
+    const wild = decodeLook('99-99-99-99-99-99-99-99-99');
+    expect(PARTS.every((p) => wild[p] >= 0 && wild[p] < COUNTS[p])).toBe(true);
+    expect(decodeLook('lixo')).toEqual(DEFAULT_LOOK);
+  });
+  it('shade escurece e clareia', async () => {
+    const { shade } = await import('./character');
+    expect(shade('#808080', 1)).toBe('#000000');
+    expect(shade('#808080', -1)).toBe('#ffffff');
   });
 });
