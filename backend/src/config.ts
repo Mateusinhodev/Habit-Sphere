@@ -12,10 +12,16 @@ const schema = z.object({
   CORS_ORIGIN: z.string().default('http://localhost:5173'),
   // MySQL 8 usa caching_sha2_password; sem TLS o driver exige este opt-in.
   // Aceitável só em rede privada (Docker/localhost). Em banco remoto, use TLS e deixe false.
+  // E-mail (recuperar senha). Sem SMTP_URL o link aparece só no log do servidor. Ex.: smtps://usuario:senha@smtp.exemplo.com:465
+  SMTP_URL: z.string().optional(),
+  MAIL_FROM: z.string().default('Habit Sphere <no-reply@localhost>'),
+  // endereço público do app, usado nos links dos e-mails
+  APP_URL: z.string().optional(),
   DB_ALLOW_PUBLIC_KEY_RETRIEVAL: z.enum(['true', 'false']).default('false'),
 });
 
 export const config = schema.parse(process.env);
+export const appUrl = (config.APP_URL || config.CORS_ORIGIN.split(',')[0]).trim().replace(/\/$/, '');
 
 if (config.NODE_ENV === 'production' && config.JWT_SECRET === DEV_SECRET) {
   throw new Error('Defina JWT_SECRET com um valor forte em produção.');

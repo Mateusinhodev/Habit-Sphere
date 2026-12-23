@@ -1,13 +1,16 @@
 import bcrypt from 'bcryptjs';
+import { createHash, randomBytes } from 'node:crypto';
 import { Router } from 'express';
 import { z } from 'zod';
-import { allow } from '../cache';
+import { allow, invalidate as dropCache } from '../cache';
 import { exec, q } from '../db';
 import { isValidTimezone } from '../domain/dates';
 import { HttpError } from '../errors';
-import { createDefaultAreas } from '../services/areas';
+import { colorSchema, createDefaultAreas, iconSchema } from '../services/areas';
+import { sendMail } from '../services/mailer';
 import { createDefaultRewards } from '../services/game';
-import { requireAuth, signToken, userOf } from '../middleware/auth';
+import { forgetUser, rememberVersion, requireAuth, signToken, userOf } from '../middleware/auth';
+import { appUrl } from '../config';
 
 export const authRouter = Router();
 
@@ -29,9 +32,32 @@ interface UserRow {
   email: string;
   password_hash: string;
   timezone: string;
+  token_version: number;
+  avatar_color: string | null;
+  avatar_icon: string | null;
+  avatar_char: string | null;
 }
 
-const publicUser = (u: UserRow) => ({ id: u.id, name: u.name, email: u.email, timezone: u.timezone });
+const COLS = 'id,name,email,password_hash,timezone,token_version,avatar_color,avatar_icon,avatar_char';
+
+const publicUser = (u: UserRow) => ({ id: u.id, name: u.name, email: u.email, timezone: u.timezone, avatarColor: u.avatar_color ?? null, avatarIcon: u.avatar_icon ?? null, avatarChar: u.avatar_char ?? null });
+const tokenFor = (u: UserRow) => signToken({ id: u.id, tz: u.timezone, tv: u.token_version });
+const loadUser = async (id: number): Promise<UserRow> => {
+  const [u] = await q<UserRow>(`SELECT ${COLS} FROM users WHERE id=?`, [id]);
+  if (!u) throw new HttpError(401, 'INVALID_TOKEN', 'Sessão expirada. Entre novamente.');
+  return u;
+};
+const checkPassword = async (u: UserRow, password: string) => {
+  if (!(await allow(`password:${u.id}`, 8, 15 * 60))) throw new HttpError(429, 'TOO_MANY_ATTEMPTS', 'Muitas tentativas. Aguarde alguns minutos.');
+  if (!(await bcrypt.compare(password, u.password_hash))) throw new HttpError(400, 'WRONG_PASSWORD', 'A senha atual está incorreta.');
+};
+/** Invalida todos os tokens antigos e devolve o novo número de versão. */
+async function bumpVersion(u: UserRow): Promise<UserRow> {
+  await exec('UPDATE users SET token_version=token_version+1 WHERE id=?', [u.id]);
+  const next = { ...u, token_version: u.token_version + 1 };
+  rememberVersion(u.id, next.token_version);
+  return next;
+}
 
 authRouter.post('/register', async (req, res) => {
   const body = registerSchema.parse(req.body);
@@ -45,8 +71,8 @@ authRouter.post('/register', async (req, res) => {
     ]);
     await createDefaultAreas(r.insertId);
     await createDefaultRewards(r.insertId);
-    const user = { id: r.insertId, name: body.name, email: body.email, timezone: body.timezone, password_hash: hash };
-    res.status(201).json({ token: signToken({ id: user.id, tz: user.timezone }), user: publicUser(user) });
+    const user = await loadUser(r.insertId);
+    res.status(201).json({ token: tokenFor(user), user: publicUser(user) });
   } catch (err: any) {
     if (err?.code === 'ER_DUP_ENTRY') throw new HttpError(409, 'EMAIL_TAKEN', 'Este e-mail já está cadastrado.');
     throw err;
@@ -58,15 +84,137 @@ authRouter.post('/login', async (req, res) => {
   if (!(await allow(`login:${req.ip}:${body.email}`, 10, 15 * 60))) {
     throw new HttpError(429, 'TOO_MANY_ATTEMPTS', 'Muitas tentativas. Aguarde alguns minutos.');
   }
-  const [user] = await q<UserRow>('SELECT id,name,email,password_hash,timezone FROM users WHERE email=?', [body.email]);
+  const [user] = await q<UserRow>(`SELECT ${COLS} FROM users WHERE email=?`, [body.email]);
   const ok = user && (await bcrypt.compare(body.password, user.password_hash));
   if (!ok) throw new HttpError(401, 'INVALID_CREDENTIALS', 'E-mail ou senha incorretos.');
-  res.json({ token: signToken({ id: user.id, tz: user.timezone }), user: publicUser(user) });
+  res.json({ token: tokenFor(user), user: publicUser(user) });
 });
 
 authRouter.get('/me', requireAuth, async (req, res) => {
-  const { id } = userOf(req);
-  const [user] = await q<UserRow>('SELECT id,name,email,password_hash,timezone FROM users WHERE id=?', [id]);
-  if (!user) throw new HttpError(401, 'INVALID_TOKEN', 'Sessão expirada. Entre novamente.');
-  res.json({ user: publicUser(user) });
+  res.json({ user: publicUser(await loadUser(userOf(req).id)) });
+});
+
+const profileSchema = z
+  .object({
+    name: z.string().trim().min(1, 'informe seu nome').max(60).optional(),
+    timezone: z.string().refine(isValidTimezone, 'fuso horário inválido').optional(),
+    avatarColor: colorSchema.nullable().optional(),
+    avatarIcon: iconSchema.nullable().optional(),
+    avatarChar: z.string().regex(/^\d{1,2}(-\d{1,2}){8}$/, 'personagem inválido').nullable().optional(),
+  })
+  .refine((b) => Object.values(b).some((v) => v !== undefined), { message: 'nada para alterar' });
+
+/** Altera nome, fuso e avatar. Devolve um token novo, porque o fuso viaja dentro dele. */
+authRouter.patch('/me', requireAuth, async (req, res) => {
+  const body = profileSchema.parse(req.body);
+  const cur = await loadUser(userOf(req).id);
+  const next: UserRow = {
+    ...cur,
+    name: body.name ?? cur.name,
+    timezone: body.timezone ?? cur.timezone,
+    avatar_color: body.avatarColor === undefined ? cur.avatar_color : body.avatarColor,
+    avatar_icon: body.avatarIcon === undefined ? cur.avatar_icon : body.avatarIcon,
+    avatar_char: body.avatarChar === undefined ? cur.avatar_char : body.avatarChar,
+  };
+  await exec('UPDATE users SET name=?, timezone=?, avatar_color=?, avatar_icon=?, avatar_char=? WHERE id=?', [next.name, next.timezone, next.avatar_color, next.avatar_icon, next.avatar_char, cur.id]);
+  await dropCache(cur.id);
+  res.json({ token: tokenFor(next), user: publicUser(next) });
+});
+
+const passwordSchema = z.object({
+  currentPassword: z.string().min(1, 'informe a senha atual'),
+  newPassword: z.string().min(8, 'use pelo menos 8 caracteres').max(72),
+});
+
+/** Troca a senha e encerra as sessões dos outros aparelhos; esta continua com um token novo. */
+authRouter.post('/password', requireAuth, async (req, res) => {
+  const body = passwordSchema.parse(req.body);
+  const user = await loadUser(userOf(req).id);
+  await checkPassword(user, body.currentPassword);
+  if (body.currentPassword === body.newPassword) throw new HttpError(400, 'SAME_PASSWORD', 'A nova senha precisa ser diferente da atual.');
+  await exec('UPDATE users SET password_hash=? WHERE id=?', [await bcrypt.hash(body.newPassword, 10), user.id]);
+  const next = await bumpVersion(user);
+  res.json({ ok: true, token: tokenFor(next) });
+});
+
+const emailSchema = z.object({
+  email: z.string().trim().toLowerCase().email('e-mail inválido').max(190),
+  password: z.string().min(1, 'informe a senha'),
+});
+
+authRouter.patch('/email', requireAuth, async (req, res) => {
+  const body = emailSchema.parse(req.body);
+  const user = await loadUser(userOf(req).id);
+  await checkPassword(user, body.password);
+  try {
+    await exec('UPDATE users SET email=? WHERE id=?', [body.email, user.id]);
+  } catch (err: any) {
+    if (err?.code === 'ER_DUP_ENTRY') throw new HttpError(409, 'EMAIL_TAKEN', 'Este e-mail já está cadastrado.');
+    throw err;
+  }
+  res.json({ user: publicUser({ ...user, email: body.email }) });
+});
+
+/** Sair de todos os aparelhos: invalida todos os tokens e devolve um novo para este aparelho. */
+authRouter.post('/logout-all', requireAuth, async (req, res) => {
+  const next = await bumpVersion(await loadUser(userOf(req).id));
+  res.json({ token: tokenFor(next) });
+});
+
+const EXPORT_TABLES = [
+  'user_settings', 'areas', 'habits', 'habit_days', 'habit_sessions', 'activities', 'activity_days', 'todo_lists', 'todo_items', 'goals',
+  'sleep_logs', 'water_logs', 'meds', 'med_doses', 'screen_logs', 'xp_events', 'user_achievements', 'rewards', 'reward_redemptions',
+] as const;
+
+/** Cópia de todos os dados do usuário em JSON (portabilidade). Não inclui a senha. */
+authRouter.get('/export', requireAuth, async (req, res) => {
+  const user = await loadUser(userOf(req).id);
+  if (!(await allow(`export:${user.id}`, 5, 60 * 60))) throw new HttpError(429, 'TOO_MANY_ATTEMPTS', 'Muitos pedidos de exportação. Tente de novo mais tarde.');
+  const data: Record<string, unknown> = {};
+  for (const t of EXPORT_TABLES) data[t] = await q(`SELECT * FROM ${t} WHERE user_id=?`, [user.id]);
+  res.setHeader('content-disposition', 'attachment; filename="habit-sphere-meus-dados.json"');
+  res.json({ exportedAt: new Date().toISOString(), app: 'Habit Sphere', user: { ...publicUser(user) }, data });
+});
+
+/** Exclui a conta e tudo o que está ligado a ela (as tabelas apagam em cascata). */
+authRouter.delete('/account', requireAuth, async (req, res) => {
+  const body = z.object({ password: z.string().min(1, 'informe a senha') }).parse(req.body);
+  const user = await loadUser(userOf(req).id);
+  await checkPassword(user, body.password);
+  await exec('DELETE FROM users WHERE id=?', [user.id]);
+  forgetUser(user.id);
+  await dropCache(user.id);
+  res.status(204).end();
+});
+
+const sha = (t: string) => createHash('sha256').update(t).digest('hex');
+const RESET_MINUTES = 60;
+
+/** Pede o link de redefinição. A resposta é sempre a mesma, exista ou não o e-mail. */
+authRouter.post('/forgot', async (req, res) => {
+  const { email } = z.object({ email: z.string().trim().toLowerCase().email('e-mail inválido') }).parse(req.body);
+  if (!(await allow(`forgot:${req.ip}:${email}`, 3, 60 * 60))) throw new HttpError(429, 'TOO_MANY_ATTEMPTS', 'Muitos pedidos. Tente de novo mais tarde.');
+  const [user] = await q<UserRow>(`SELECT ${COLS} FROM users WHERE email=?`, [email]);
+  if (user) {
+    const token = randomBytes(32).toString('hex');
+    await exec('DELETE FROM password_resets WHERE user_id=?', [user.id]);
+    await exec('INSERT INTO password_resets (user_id, token_hash, expires_at) VALUES (?, ?, DATE_ADD(UTC_TIMESTAMP(), INTERVAL ? MINUTE))', [user.id, sha(token), RESET_MINUTES]);
+    await sendMail({
+      to: user.email,
+      subject: 'Redefinir sua senha do Habit Sphere',
+      text: `Olá, ${user.name}!\n\nPara criar uma nova senha, abra o link abaixo (vale por ${RESET_MINUTES} minutos):\n${appUrl}/redefinir-senha?token=${token}\n\nSe não foi você, ignore este e-mail: nada muda na sua conta.`,
+    }).catch((err) => console.error('falha ao enviar e-mail de redefinição:', err));
+  }
+  res.json({ ok: true });
+});
+
+authRouter.post('/reset', async (req, res) => {
+  const body = z.object({ token: z.string().min(20).max(200), password: z.string().min(8, 'use pelo menos 8 caracteres').max(72) }).parse(req.body);
+  if (!(await allow(`reset:${req.ip}`, 10, 60 * 60))) throw new HttpError(429, 'TOO_MANY_ATTEMPTS', 'Muitas tentativas. Tente de novo mais tarde.');
+  const [row] = await q<{ id: number; user_id: number }>('SELECT id, user_id FROM password_resets WHERE token_hash=? AND expires_at > UTC_TIMESTAMP()', [sha(body.token)]);
+  if (!row) throw new HttpError(400, 'INVALID_RESET', 'Este link expirou ou já foi usado. Peça um novo.');
+  await exec('UPDATE users SET password_hash=? WHERE id=?', [await bcrypt.hash(body.password, 10), row.user_id]);
+  await exec('DELETE FROM password_resets WHERE user_id=?', [row.user_id]);
+  await bumpVersion(await loadUser(row.user_id));
+  res.json({ ok: true });
 });

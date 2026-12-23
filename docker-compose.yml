@@ -39,6 +39,9 @@ services:
       REDIS_URL: redis://redis:6379
       JWT_SECRET: ${JWT_SECRET:?defina JWT_SECRET no .env (mín. 16 caracteres)}
       CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:8080}
+      APP_URL: ${APP_URL:-}
+      SMTP_URL: ${SMTP_URL:-}
+      MAIL_FROM: ${MAIL_FROM:-Habit Sphere <no-reply@localhost>}
       DB_ALLOW_PUBLIC_KEY_RETRIEVAL: "true" # rede interna do Docker
     depends_on:
       mysql: { condition: service_healthy }
