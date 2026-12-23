@@ -3,7 +3,7 @@ import {
   Apple, AlarmClock, Award, BarChart3, Bell, BedDouble, Bike, BookOpen, Brain, Briefcase, Check, CheckCircle2, Clapperboard, Clock,
   Code, Dice5, Droplet, Dumbbell, Flame, Flower2, Footprints, Gamepad2, Goal, GraduationCap, Guitar, Headphones, Heart, Hourglass, House, Maximize2,
   Languages, Leaf, Library, Moon, Palette, PartyPopper, PenLine, Play, Smile, Sparkles, Star, Stethoscope, Sprout, Sunrise, Swords, Table2,
-  Mountain, Sun, User, Settings, LifeBuoy, Search, Pill, Tablets, Syringe, Droplets, Citrus, Smartphone, Undo2, Crown, Pause, Pencil, ScrollText, Shield, Target, Timer, Clock3, Trophy, Tv, Volleyball, Waves, Wallet, X, TriangleAlert, CircleHelp, type LucideIcon,
+  Download, Trash2, Mountain, Sun, User, Settings, LifeBuoy, Search, Pill, Tablets, Syringe, Droplets, Citrus, Smartphone, Undo2, Crown, Pause, Pencil, ScrollText, Shield, Target, Timer, Clock3, Trophy, Tv, Volleyball, Waves, Wallet, X, TriangleAlert, CircleHelp, type LucideIcon,
 } from 'lucide-react';
 import { useEffect, useState, type ComponentType } from 'react';
 import { catalogIfReady, isLucideKey, loadCatalog, LUCIDE_PREFIX, type Catalog } from './lucideCatalog';
@@ -55,6 +55,8 @@ export const ICON_SET: Record<string, { Cmp: LucideIcon; label: string }> = {
   smile: { Cmp: Smile, label: 'Pessoal' },
   // usados pela interface e pelas conquistas
   sprout: { Cmp: Sprout, label: 'Broto' },
+  download: { Cmp: Download, label: 'Baixar' },
+  trash: { Cmp: Trash2, label: 'Lixeira' },
   flame: { Cmp: Flame, label: 'Sequência' },
   hourglass: { Cmp: Hourglass, label: 'Ampulheta' },
   star: { Cmp: Star, label: 'Estrela' },

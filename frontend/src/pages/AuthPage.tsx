@@ -1,6 +1,6 @@
 import { PeakBanner } from '../components/PeakBanner';
 import { FormEvent, useState } from 'react';
-import { Navigate } from 'react-router-dom';
+import { Link, Navigate, useSearchParams } from 'react-router-dom';
 import { api, ApiError } from '../api/client';
 import type { User } from '../api/types';
 import { LogoMark } from '../components/Logo';
@@ -9,7 +9,8 @@ import { useAuth } from '../store/auth';
 
 export function AuthPage() {
   const { token, setSession } = useAuth();
-  const [mode, setMode] = useState<'login' | 'register'>('login');
+  const [params] = useSearchParams();
+  const [mode, setMode] = useState<'login' | 'register'>(params.get('modo') === 'criar' ? 'register' : 'login');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -47,6 +48,7 @@ export function AuthPage() {
     <>
     <PeakBanner />
     <div className="mx-auto flex min-h-[calc(100vh-2.5rem)] max-w-md flex-col justify-center px-6 py-12">
+      <Link to="/" className="mb-6 text-sm text-muted underline hover:text-ink">← Voltar ao início</Link>
       <div className="mb-8 flex items-center gap-3">
         <LogoMark size={56} />
         <div>
