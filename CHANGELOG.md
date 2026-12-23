@@ -5,6 +5,34 @@ e o projeto usa [Versionamento Semântico](https://semver.org/lang/pt-BR/) e [Co
 
 ## [Não lançado]
 
+## [1.2.0] - 2026-12-23
+
+Página inicial pública, foto no avatar e nível único.
+
+### Removido
+
+- O avatar de personagem (peças de pele, cabelo, roupa e acessórios) saiu. A migração 015 apaga a coluna `avatar_char`, então quem tinha montado um personagem volta ao ícone ou à inicial do nome.
+
+### Alterado
+
+- A aba "Jogador" agora se chama "Nível" (rota `/nivel`; os endereços antigos `/jogador` e `/personagem` redirecionam) e mostra o avatar do usuário no cartão de nível, com atalho para editá-lo. O atalho de teclado passou de J para V.
+- Nível centralizado: a aba Missões e os Relatórios agora mostram o nível e o título do jogador, em vez de um "nível das missões" separado. As missões continuam somando XP ao mesmo total, e a aba mostra quanto do XP veio delas.
+- As três conquistas "nível 2, 4 e 6 pelas missões" viraram "ganhe 150, 450 e 750 XP cumprindo missões" (Caçador de missões, Veterano de missões e Lenda das missões). Os códigos são os mesmos e os critérios equivalentes, então quem já desbloqueou continua com elas.
+- Removidos os links para o repositório do GitHub da página Sobre e a menção ao código aberto, já que o repositório pode ficar privado.
+
+### Adicionado
+
+- Página inicial (landing page) pública em `/`: apresenta o produto, como funciona, recursos, níveis, avatar e privacidade, com botões para criar conta e entrar. Quem já está logado continua indo direto ao Painel.
+- Seção "Veja o app por dentro" na landing, com telas reais (Painel, Universo, Relatórios e Missões) nos temas claro e escuro, em `frontend/public/telas`, e ilustração original (livro com broto) na seção de inspiração.
+- Foto no avatar: em Configurações > Perfil > Avatar, a aba "Foto" aceita JPEG, PNG ou WebP. O navegador recorta um quadrado central, reduz para 256 px e envia um JPEG pequeno (`PUT /auth/photo`, `DELETE /auth/photo`). O servidor confere o tipo e a assinatura do arquivo e nunca aceita SVG. Migração 015.
+- Link `/entrar?modo=criar` abre a tela de login já na aba "Criar conta", e a tela de login ganhou o link "Voltar ao início".
+- Seção e rodapé "Inspirado em Hábitos Atômicos" (James Clear), com aviso de que o projeto é independente. Também na página Sobre.
+- Descrição e metadados de compartilhamento (`description`, Open Graph) no `index.html`; rolagem suave nos links de seção, respeitando "reduzir movimento".
+
+### Banco de dados
+
+- Migração 015 (foto do avatar; remove `avatar_char`). Roda sozinha ao iniciar a API. Quem já está em produção só precisa reiniciar o backend.
+
 ## [1.1.0] - 2026-12-23
 
 Conta completa, personalização do perfil, avisos mais úteis e relatórios melhores.
@@ -65,5 +93,6 @@ Primeira versão estável, pronta para ir a produção.
 ### Banco de dados
 - Migrations 006 a 011 (rotina, missões, tipo de missão, ligações, gamificação e saúde). Elas rodam sozinhas ao iniciar a API.
 
+[1.2.0]: https://github.com/Mateusinhodev/Habit-Sphere/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/Mateusinhodev/Habit-Sphere/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/Mateusinhodev/Habit-Sphere/releases/tag/v1.0.0
