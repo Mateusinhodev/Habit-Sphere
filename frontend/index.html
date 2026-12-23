@@ -10,14 +10,7 @@
     <meta property="og:description" content="Cada hábito vira uma esfera. Quanto mais você investe, mais ela cresce." />
     <meta property="og:type" content="website" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <script>
-      // aplica o tema salvo antes da primeira pintura, para a tela não piscar
-      try {
-        var t = localStorage.getItem('hs-theme');
-        if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
-        if (t === 'light') document.querySelector('meta[name="theme-color"]').setAttribute('content', '#f3f0fb');
-      } catch (e) {}
-    </script>
+    <script src="/theme-init.js"></script>
   </head>
   <body>
     <div id="root"></div>
