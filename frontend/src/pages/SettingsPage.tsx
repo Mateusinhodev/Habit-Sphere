@@ -1,11 +1,10 @@
-import { FormEvent, useMemo, useState } from 'react';
+import { FormEvent, useMemo, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { useChangeEmail, useChangePassword, useDeleteAccount, useLogoutAll, useUpdateProfile } from '../api/hooks';
+import { useChangeEmail, useChangePassword, useDeleteAccount, useLogoutAll, useRemovePhoto, useSavePhoto, useUpdateProfile } from '../api/hooks';
 import { api } from '../api/client';
 import type { ColorKey } from '../api/types';
 import { Avatar } from '../components/Avatar';
-import { CharacterEditor } from '../components/CharacterEditor';
-import { decodeLook, encodeLook, type Look } from '../lib/character';
+import { photoFromFile } from '../lib/photo';
 import { ColorPicker } from '../components/ColorPicker';
 import { IconPicker } from '../components/IconPicker';
 import { useToasts } from '../store/toast';
@@ -64,41 +63,77 @@ const AVATAR_ICONS = ['user', 'star', 'crown', 'flame', 'dumbbell', 'brain', 'bo
 function AvatarForm() {
   const user = useAuth((s) => s.user)!;
   const update = useUpdateProfile();
-  const [mode, setMode] = useState<'char' | 'icon'>(user.avatarIcon && !user.avatarChar ? 'icon' : 'char');
+  const savePhoto = useSavePhoto();
+  const removePhoto = useRemovePhoto();
+  const file = useRef<HTMLInputElement>(null);
+  const [mode, setMode] = useState<'photo' | 'icon'>(!user.avatarPhoto && (user.avatarIcon || user.avatarColor) ? 'icon' : 'photo');
   const [color, setColor] = useState<ColorKey | null>(user.avatarColor);
   const [icon, setIcon] = useState<string | null>(user.avatarIcon);
-  const [look, setLook] = useState<Look>(decodeLook(user.avatarChar));
-  const code = encodeLook(look);
-  const saved = mode === 'char' ? !!user.avatarChar : !user.avatarChar;
-  const dirty = mode === 'char' ? code !== (user.avatarChar ?? '') || color !== user.avatarColor || !saved : color !== user.avatarColor || icon !== user.avatarIcon || !saved;
-  const preview = mode === 'char' ? { name: user.name, avatarColor: color, avatarIcon: null, avatarChar: code } : { name: user.name, avatarColor: color, avatarIcon: icon, avatarChar: null };
-  const hasAny = !!(user.avatarChar || user.avatarIcon || user.avatarColor);
+  const [pending, setPending] = useState<string | null>(null); // foto escolhida, ainda não salva
+  const [photoError, setPhotoError] = useState('');
+  const [reading, setReading] = useState(false);
+  const dirty = color !== user.avatarColor || icon !== user.avatarIcon || !!user.avatarPhoto; // salvar ícone e cor troca a foto
+  const preview = mode === 'photo' ? { name: user.name, avatarColor: color, avatarIcon: null, avatarPhoto: pending ?? user.avatarPhoto } : { name: user.name, avatarColor: color, avatarIcon: icon, avatarPhoto: null };
+  const hasAny = !!(user.avatarPhoto || user.avatarIcon || user.avatarColor);
+  const busy = update.isPending || savePhoto.isPending || removePhoto.isPending;
+
+  async function pick(f: File | undefined) {
+    if (!f) return;
+    setPhotoError('');
+    setReading(true);
+    try {
+      setPending(await photoFromFile(f));
+    } catch (e) {
+      setPending(null);
+      setPhotoError(e instanceof Error ? e.message : 'Não foi possível usar essa imagem.');
+    } finally {
+      setReading(false);
+      if (file.current) file.current.value = ''; // permite escolher o mesmo arquivo de novo
+    }
+  }
 
   return (
     <div className="mt-5 border-t border-line pt-4">
       <h3 className="mb-2 text-sm font-semibold">Avatar</h3>
       <div role="tablist" aria-label="Tipo de avatar" className="mb-4 flex gap-1 rounded-lg bg-panel2 p-1">
-        {([['char', 'Personagem'], ['icon', 'Ícone e cor']] as const).map(([k, label]) => (
+        {([['photo', 'Foto'], ['icon', 'Ícone e cor']] as const).map(([k, label]) => (
           <button key={k} type="button" role="tab" aria-selected={mode === k} onClick={() => setMode(k)} className={`flex-1 rounded-md px-3 py-2 text-sm font-semibold ${mode === k ? 'bg-panel3 text-ink' : 'text-muted'}`}>{label}</button>
         ))}
       </div>
 
-      {mode === 'char' ? (
-        <CharacterEditor look={look} onChange={setLook} bg={color} onBg={setColor} />
+      {mode === 'photo' ? (
+        <>
+          <div className="flex flex-wrap items-center gap-4">
+            <Avatar user={preview} size={112} />
+            <div className="min-w-0 flex-1 text-sm text-muted">
+              <p>Escolha uma imagem JPEG, PNG ou WebP. Ela é recortada em quadrado e reduzida aqui no navegador antes de ser salva na sua conta.</p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <input ref={file} type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" aria-label="Escolher foto" onChange={(e) => void pick(e.target.files?.[0])} />
+                <button type="button" className={btnGhost} disabled={busy || reading} onClick={() => file.current?.click()}>{reading ? 'Lendo…' : user.avatarPhoto || pending ? 'Trocar foto' : 'Escolher foto'}</button>
+                {pending && <button type="button" className={btnPrimary} disabled={busy} onClick={() => savePhoto.mutate(pending, { onSuccess: () => setPending(null) })}>{savePhoto.isPending ? 'Salvando…' : 'Salvar foto'}</button>}
+                {pending && <button type="button" className={btnGhost} disabled={busy} onClick={() => setPending(null)}>Cancelar</button>}
+                {user.avatarPhoto && !pending && <button type="button" className={btnGhost} disabled={busy} onClick={() => removePhoto.mutate()}>Remover foto</button>}
+              </div>
+            </div>
+          </div>
+          {photoError && <p role="alert" className="mt-3 rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger">{photoError}</p>}
+        </>
       ) : (
         <>
           <div className="mb-3 flex items-center gap-3">
             <Avatar user={preview} size={56} />
-            <div className="text-xs text-muted">Escolha uma cor e um ícone. Sem ícone, aparece a inicial do seu nome.</div>
+            <div className="text-xs text-muted">Escolha uma cor e um ícone. Sem ícone, aparece a inicial do seu nome. Salvar aqui substitui a foto.</div>
           </div>
           <ColorPicker value={color ?? 'violet'} onChange={setColor} label="Cor do avatar" />
           <IconPicker value={icon ?? 'user'} onChange={setIcon} icons={AVATAR_ICONS} />
+          <div className="mt-4 flex flex-wrap gap-2">
+            <button type="button" className={btnPrimary} disabled={!dirty || busy} onClick={() => update.mutate({ avatarColor: color, avatarIcon: icon, avatarPhoto: null })}>{update.isPending ? 'Salvando…' : 'Salvar avatar'}</button>
+          </div>
         </>
       )}
 
-      <div className="mt-4 flex flex-wrap gap-2">
-        <button type="button" className={btnPrimary} disabled={!dirty || update.isPending} onClick={() => update.mutate(mode === 'char' ? { avatarChar: code, avatarColor: color, avatarIcon: null } : { avatarChar: null, avatarColor: color, avatarIcon: icon })}>{update.isPending ? 'Salvando…' : 'Salvar avatar'}</button>
-        <button type="button" className={btnGhost} disabled={update.isPending || !hasAny} onClick={() => { setColor(null); setIcon(null); setLook(decodeLook(null)); update.mutate({ avatarColor: null, avatarIcon: null, avatarChar: null }); }}>Voltar ao padrão</button>
+      <div className="mt-4">
+        <button type="button" className={btnGhost} disabled={busy || !hasAny} onClick={() => { setColor(null); setIcon(null); setPending(null); setPhotoError(''); update.mutate({ avatarColor: null, avatarIcon: null, avatarPhoto: null }); }}>Voltar ao padrão</button>
       </div>
     </div>
   );

@@ -9,7 +9,8 @@ export interface User {
   timezone: string;
   avatarColor: ColorKey | null;
   avatarIcon: string | null;
-  avatarChar: string | null;
+  /** foto do avatar (data URL JPEG/PNG/WebP), quando existir */
+  avatarPhoto: string | null;
 }
 
 /** Alvo de um cronômetro ou registro manual: um hábito (com meta) ou uma atividade avulsa. */

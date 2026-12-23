@@ -414,7 +414,7 @@ export function useUpdateProfile() {
   const qc = useQueryClient();
   const push = useToasts((s) => s.push);
   return useMutation({
-    mutationFn: (input: { name?: string; timezone?: string; avatarColor?: ColorKey | null; avatarIcon?: string | null; avatarChar?: string | null }) => api<{ token: string; user: User }>('/auth/me', { method: 'PATCH', body: input }),
+    mutationFn: (input: { name?: string; timezone?: string; avatarColor?: ColorKey | null; avatarIcon?: string | null; avatarPhoto?: null }) => api<{ token: string; user: User }>('/auth/me', { method: 'PATCH', body: input }),
     onSuccess: (data) => {
       useAuth.getState().setSession(data.token, data.user);
       qc.invalidateQueries(); // o fuso muda o que é "hoje" em todas as telas
@@ -423,6 +423,22 @@ export function useUpdateProfile() {
     onError: useOnError(),
   });
 }
+
+/** Envia ou remove a foto do avatar. O token não muda: só o usuário guardado. */
+function usePhotoMutation<V>(fn: (v: V) => Promise<{ user: User }>, okMsg: string) {
+  const push = useToasts((s) => s.push);
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: (data) => {
+      const { token, setSession } = useAuth.getState();
+      if (token) setSession(token, data.user);
+      push('success', okMsg);
+    },
+    onError: useOnError(),
+  });
+}
+export const useSavePhoto = () => usePhotoMutation((photo: string) => api<{ user: User }>('/auth/photo', { method: 'PUT', body: { photo } }), 'Foto atualizada.');
+export const useRemovePhoto = () => usePhotoMutation((_: void) => api<{ user: User }>('/auth/photo', { method: 'DELETE' }), 'Foto removida.');
 
 export function useChangePassword() {
   const push = useToasts((s) => s.push);
