@@ -34,7 +34,8 @@ export interface AchievementStats {
   maxTodosInDay: number;
   missionsDone: number;
   mainDone: number;
-  missionLevel: number;
+  /** XP ganho só com missões cumpridas (100 por principal, 30 por secundária) */
+  missionXp: number;
   /** áreas com 3+ missões e todas cumpridas */
   areasCompleted: number;
   /** doses de medicamentos e vitaminas marcadas como tomadas */
@@ -50,7 +51,7 @@ export const emptyAchievementStats = (): AchievementStats => ({
   bestStreak: 0, maxHabitSeconds: 0, perfectWeeks: 0, timerCompletedDays: 0, totalCompletedDays: 0,
   totalSeconds: 0, hobbySeconds: 0, maxDaySeconds: 0, activeDays: 0, overallBestStreak: 0, habitCount: 0, hobbyCount: 0, areasWithTime: 0,
   waterGoalDays: 0, waterBestStreak: 0, waterTotalMl: 0, sleepNights: 0, sleepGoalNights: 0, sleepBestStreak: 0,
-  todosDone: 0, todosOnTime: 0, maxTodosInDay: 0, missionsDone: 0, mainDone: 0, missionLevel: 1, areasCompleted: 0,
+  todosDone: 0, todosOnTime: 0, maxTodosInDay: 0, missionsDone: 0, mainDone: 0, missionXp: 0, areasCompleted: 0,
   dosesTaken: 0, medPerfectBest: 0, screenLogDays: 0, screenUnderDays: 0, screenUnderBest: 0,
 });
 
@@ -208,10 +209,10 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     ['main_3', 3, 'Três grandes feitos', 'Cumpra 3 missões principais.', 'crown'],
     ['main_5', 5, 'Lenda do ano', 'Cumpra 5 missões principais.', 'trophy'],
   ]),
-  ...track('missions', 'nível', (s) => s.missionLevel, [
-    ['level_2', 2, 'Aprendiz', 'Chegue ao nível 2 pelas missões.', 'sprout'],
-    ['level_4', 4, 'Veterano', 'Chegue ao nível 4 pelas missões.', 'shield'],
-    ['level_6', 6, 'Lenda', 'Chegue ao nível 6 pelas missões.', 'crown'],
+  ...track('missions', 'XP', (s) => s.missionXp, [
+    ['level_2', 150, 'Caçador de missões', 'Ganhe 150 XP cumprindo missões.', 'sprout'],
+    ['level_4', 450, 'Veterano de missões', 'Ganhe 450 XP cumprindo missões.', 'shield'],
+    ['level_6', 750, 'Lenda das missões', 'Ganhe 750 XP cumprindo missões.', 'crown'],
   ]),
   ...track('missions', 'áreas', (s) => s.areasCompleted, [
     ['area_complete_1', 1, 'Área dominada', 'Cumpra todas as missões de uma área (mínimo de 3).', 'target'],

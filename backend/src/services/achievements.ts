@@ -1,6 +1,7 @@
 import { medStats } from './meds';
 import { screenStats } from './screen';
 import { localDate } from '../domain/dates';
+import { XP_VALUES } from '../domain/game';
 import { exec, q } from '../db';
 import type { AuthUser } from '../middleware/auth';
 import { AchievementProgress, AchievementStats, evaluateAchievements } from '../domain/achievements';
@@ -8,8 +9,8 @@ import { addDays } from '../domain/dates';
 import { describeNight, goalMinutes } from '../domain/sleep';
 import { loadUserStats, toAchievementStats } from './stats';
 
-/** Mesma regra da tela de Missões: 100 XP por principal, 30 por secundária, um nível a cada 150 XP. */
-const XP = { main: 100, side: 30, perLevel: 150 };
+/** XP que as missões rendem, o mesmo do nível do usuário: 100 por principal, 30 por secundária. */
+const XP = { main: XP_VALUES.mission_main, side: XP_VALUES.mission_side };
 
 /** Maior sequência de dias consecutivos (strings AAAA-MM-DD). */
 export function longestRun(days: string[]): number {
@@ -63,7 +64,7 @@ async function loadExtraStats(user: AuthUser): Promise<Omit<AchievementStats, ke
     maxTodosInDay: Math.max(0, ...perDay.values()),
     missionsDone,
     mainDone,
-    missionLevel: 1 + Math.floor(xp / XP.perLevel),
+    missionXp: xp,
     areasCompleted: [...byArea.values()].filter((a) => a.total >= 3 && a.done === a.total).length,
     ...(await medStats(user)),
     ...(await screenStatsFor(user)),

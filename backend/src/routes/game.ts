@@ -7,7 +7,7 @@ import { userOf } from '../middleware/auth';
 import { getBalance, getProfile, syncGame } from '../services/game';
 import { idOf } from './habits';
 
-/** Nível do jogador, XP, moedas, loja de recompensas e resgates. */
+/** Nível, XP, moedas, loja de recompensas e resgates. */
 export const gameRouter = Router();
 
 export const MAX_REWARDS = 30;
