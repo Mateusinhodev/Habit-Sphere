@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react';
-import { useOverview, useReport, useScorecard } from '../api/hooks';
+import { useOverview, useProfile, useReport, useScorecard } from '../api/hooks';
 import type { DayPoint, RangeSummary, ReportPeriod, ReportQuery } from '../api/types';
 import { Icon } from '../components/Icon';
 import { BarChart, Card, DeltaBadge, HabitHeat, HeatCalendar, HeatLegend, ProgressRow, Section, StatCard } from '../components/ReportParts';
 import { Spinner } from '../components/ui';
 import { addDays, formatDuration, pct, shortDate } from '../lib/format';
-import { KINDS, playerStats } from '../lib/goals';
+import { KINDS, missionXp } from '../lib/goals';
 import { COLORS, tone, WEEKDAY_SHORT } from '../lib/palette';
 import { formatMinutes, formatMl, offsetLabel, rangeLabel } from '../lib/reports';
 
@@ -127,7 +127,8 @@ export function ReportsPage() {
   const prev = compare ? ov?.previousSummary ?? null : null;
   const s = ov?.summary;
   const hasAnything = !!ov && (ov.summary.habits.scheduled > 0 || ov.summary.habits.seconds > 0 || ov.summary.hobbiesSeconds > 0 || ov.summary.water.totalMl > 0 || ov.summary.sleep.nights > 0 || ov.summary.todos.done > 0 || ov.summary.missions.done > 0);
-  const player = ov ? playerStats(ov.year.byKind) : null;
+  const profile = useProfile().data;
+  const mission = ov ? missionXp(ov.year.byKind) : null;
   const habitById = new Map((data?.habits ?? []).map((h) => [h.id, h]));
   const areaById = new Map((data?.areas ?? []).map((a) => [a.id, a]));
 
@@ -419,8 +420,8 @@ export function ReportsPage() {
                     {ov.year.total === 0 ? <p className="text-sm text-dim">Você ainda não criou missões.</p> : (
                       <>
                         <div className="mb-3 flex items-baseline justify-between">
-                          <span className="font-display text-lg font-semibold">Nível {player!.level} · {player!.rank}</span>
-                          <span className="font-mono text-xs text-muted">{player!.xp} / {player!.maxXp} XP</span>
+                          <span className="font-display text-lg font-semibold">{profile ? `Nível ${profile.level} · ${profile.title}` : 'Seu nível'}</span>
+                          <span className="font-mono text-xs text-muted" title="XP das missões cumpridas, do máximo possível com as missões criadas">{mission!.xp} / {mission!.maxXp} XP em missões</span>
                         </div>
                         <ul className="space-y-3">
                           {(['main', 'side'] as const).map((k) => (

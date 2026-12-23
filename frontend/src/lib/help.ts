@@ -8,9 +8,9 @@ export const HELP: HelpTopic[] = [
     items: [
       { q: 'O que é o Habit Sphere?', a: 'Um organizador pessoal para acompanhar hábitos, hobbies, tarefas, saúde e metas do ano. Cada ação rende XP, e o seu progresso aparece em relatórios, conquistas e no universo de esferas das suas áreas da vida.' },
       { q: 'Por onde começar?', a: '1. Em Painel, toque em "+ Novo hábito" e escolha área, ícone, dias da semana, horários e minutos por vez.\n\n2. Dê play no hábito quando for fazê-lo (ou registre o tempo à mão).\n\n3. Em Rotina, defina a hora de acordar e dormir e a meta de água.\n\n4. Em Missões, crie as metas grandes do ano.\n\n5. Ative os avisos em Configurações.' },
-      { q: 'Como me movo pelo app?', a: 'O menu do topo tem Painel, Rotina, Missões, Universo, Relatórios, Conquistas e Jogador. Seu perfil (o avatar no canto) mostra seu nível e abre Configurações, a Central de ajuda, o passeio, os atalhos de teclado, o Sobre e a saída da conta. O sino mostra os lembretes do momento.' },
+      { q: 'Como me movo pelo app?', a: 'O menu do topo tem Painel, Rotina, Missões, Universo, Relatórios, Conquistas e Nível. Seu perfil (o avatar no canto) mostra seu nível e abre Configurações, a Central de ajuda, o passeio, os atalhos de teclado, o Sobre e a saída da conta. O sino mostra os lembretes do momento.' },
       { q: 'Como rever o passeio de boas-vindas?', a: 'No menu do perfil, "Rever o passeio". Ele também abre sozinho no primeiro acesso.' },
-      { q: 'Quais são os atalhos de teclado?', a: 'Fora dos campos de texto: P Painel, R Rotina, M Missões, U Universo, L Relatórios, C Conquistas, J Jogador, N novo hábito, vírgula (,) Configurações, A ajuda, T alterna o tema e ? mostra a lista completa.' },
+      { q: 'Quais são os atalhos de teclado?', a: 'Fora dos campos de texto: P Painel, R Rotina, M Missões, U Universo, L Relatórios, C Conquistas, V Nível, N novo hábito, vírgula (,) Configurações, A ajuda, T alterna o tema e ? mostra a lista completa.' },
       { q: 'O que é a frase "Busque o seu auge em …" no topo?', a: 'Um convite fixo. O ano muda sozinho: vale o ano corrente e, a partir de 1º de dezembro, já mostra o próximo.' },
     ],
   },
@@ -67,6 +67,7 @@ export const HELP: HelpTopic[] = [
     id: 'missoes', title: 'Missões 2027', icon: 'crown', summary: 'Metas grandes do ano, principais e secundárias.', link: { to: '/missoes', label: 'Abrir Missões' },
     items: [
       { q: 'Qual a diferença entre missão principal e secundária?', a: 'A principal é a grande meta de uma área (ex.: "Passar no concurso"). As secundárias são passos menores, que podem ficar ligados a uma principal. Principal vale 100 XP; secundária, 30 XP.' },
+      { q: 'As missões têm um nível próprio?', a: 'Não. Existe um nível só, o seu, o mesmo do cabeçalho. Cada missão cumprida soma XP ao mesmo total dos hábitos, afazeres e conquistas, e a aba Missões mostra esse nível e quanto do XP veio das missões.' },
       { q: 'O que é o mapa de missões?', a: 'Um mapa visual com as missões por área. Concluir uma missão a marca no mapa. Missões podem ser ligadas a um hobby ou a uma área da vida. Até 120 missões.' },
       { q: 'Posso mudar o tipo de uma missão?', a: 'Sim, exceto uma principal que ainda tenha secundárias ligadas: desligue ou exclua as secundárias antes.' },
     ],
@@ -96,7 +97,7 @@ export const HELP: HelpTopic[] = [
     ],
   },
   {
-    id: 'jogador', title: 'Jogador, XP e recompensas', icon: 'shield', summary: 'Nível, XP, moedas e loja de recompensas.', link: { to: '/jogador', label: 'Abrir Jogador' },
+    id: 'nivel', title: 'Nível, XP e recompensas', icon: 'shield', summary: 'Nível, XP, moedas e loja de recompensas.', link: { to: '/nivel', label: 'Abrir Nível' },
     items: [
       { q: 'Como ganho XP?', a: 'Hábito concluído no dia: 15 · Hobby com 10+ min: 8 · Dia perfeito (todos os hábitos): +25 · Meta de água: 8 · Meta de sono: 8 · Afazer: 8 (até 6 por dia) · Dose tomada: 3 · Tempo de tela na meta: 10 · Missão principal: 100 · Missão secundária: 30 · Conquista: 50.' },
       { q: 'Como sobe o nível?', a: 'O XP total para alcançar o nível L é 50 × L × (L − 1): 100 XP para o nível 2, 300 para o 3, 600 para o 4, e assim por diante. Os títulos: Novato (1), Aprendiz (5), Aventureiro (10), Veterano (15), Herói (20), Lenda (30) e Mestre da Esfera (45).' },
@@ -126,8 +127,8 @@ export const HELP: HelpTopic[] = [
     id: 'conta', title: 'Conta e configurações', icon: 'settings', summary: 'Perfil, fuso horário, senha e privacidade.', link: { to: '/configuracoes', label: 'Abrir Configurações' },
     items: [
       { q: 'O que há em Configurações?', a: 'Perfil (nome, avatar e e-mail), Aparência (tema), Fuso horário, Metas e rotina (sono, água, tempo de tela), Avisos, Senha e Dados e segurança. Abra pelo seu perfil, no canto do topo.' },
-      { q: 'Como monto meu personagem?', a: 'Em Configurações > Perfil > Avatar > Personagem. Escolha pele, cabelo e cor, olhos, boca, barba, classe e roupa (Aventureiro, Guerreiro, Mago, Arqueiro, Monge, Cientista, Atleta ou Ninja), cor da roupa e acessório (óculos, coroa, chapéu de mago, fones…), com prévia ao vivo. "Sortear personagem" monta um aleatório. A cor de fundo é escolhida na mesma tela. Ele aparece no seu perfil, no canto do topo.' },
-      { q: 'Posso usar só um ícone e uma cor no avatar?', a: 'Sim: na aba "Ícone e cor". "Voltar ao padrão" restaura a inicial do seu nome.' },
+      { q: 'Como coloco minha foto?', a: 'Em Configurações > Perfil > Avatar > Foto. Escolha uma imagem JPEG, PNG ou WebP: ela é recortada em quadrado e reduzida no seu navegador antes de ser salva na sua conta. "Remover foto" volta ao ícone ou à inicial.' },
+      { q: 'Posso usar só um ícone e uma cor no avatar?', a: 'Sim: na aba "Ícone e cor". Salvar ali substitui a foto. "Voltar ao padrão" restaura a inicial do seu nome.' },
       { q: 'Como mudo meu e-mail?', a: 'Em Configurações > Perfil, edite o e-mail e confirme com a sua senha. O novo e-mail passa a ser o de entrada.' },
       { q: 'Para que serve o fuso horário?', a: 'Ele define quando o dia começa e termina para hábitos, sequências, doses, água e horários dos avisos. Se você viajar, troque o fuso para o do lugar onde está. Dias já registrados não mudam.' },
       { q: 'Como troco a senha?', a: 'Em Configurações > Senha, informe a atual e a nova (mínimo 8 caracteres). Você segue conectado neste aparelho; os outros são desconectados.' },

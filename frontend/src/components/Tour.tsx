@@ -9,7 +9,7 @@ const STEPS = [
   { icon: 'home', title: 'Painel: o seu dia', text: 'Crie hábitos com horários e minutos por vez, e dê play quando for fazê-los: abre a tela de foco com o cronômetro. Logo abaixo ficam os hobbies, as tarefas de Trabalho, Pessoal e Casa e a seção Saúde e foco.' },
   { icon: 'clock', title: 'Rotina e saúde', text: 'Em Rotina você vê a linha do tempo do dia e registra sono e água. Em Saúde e foco (no Painel) ficam medicamentos, vitaminas e tempo de tela, com doses, estoque e metas.' },
   { icon: 'crown', title: 'Missões e Universo', text: 'Em Missões você define as grandes metas de 2027, principais e secundárias. No Universo, as esferas das suas áreas mostram onde você mais investe. Dá para arrastá-las.' },
-  { icon: 'trophy', title: 'XP, conquistas e recompensas', text: 'Cada ação rende XP e sobe o seu nível. Há 93 conquistas para desbloquear. Com as moedas você "compra" recompensas reais que você mesmo cria na loja do Jogador.' },
+  { icon: 'trophy', title: 'XP, conquistas e recompensas', text: 'Cada ação rende XP e sobe o seu nível. Há 93 conquistas para desbloquear. Com as moedas você "compra" recompensas reais que você mesmo cria na loja da aba Nível.' },
   { icon: 'bell', title: 'Avisos e ajuda', text: 'O sino lembra hábitos, remédios, água e tarefas, inclusive os atrasados. Em Configurações (menu do seu perfil) você escolhe o que avisar, o tema, o fuso e mais. Na Central de ajuda há a explicação de cada parte. Pressione ? a qualquer momento para ver os atalhos.' },
 ];
 

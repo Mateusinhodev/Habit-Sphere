@@ -16,7 +16,7 @@ const links = [
   { to: '/universo', label: 'Universo', icon: 'sparkles' },
   { to: '/relatorios', label: 'Relatórios', icon: 'chart' },
   { to: '/conquistas', label: 'Conquistas', icon: 'trophy' },
-  { to: '/jogador', label: 'Jogador', icon: 'shield' },
+  { to: '/nivel', label: 'Nível', icon: 'shield' },
 ];
 
 export function Layout() {

@@ -44,7 +44,7 @@ export function UserMenu() {
             </div>
           </div>
           {p && (
-            <Link to="/jogador" role="menuitem" onClick={go} className="mb-3 block rounded-xl border border-line bg-panel2 p-3 hover:border-gold/50">
+            <Link to="/nivel" role="menuitem" onClick={go} className="mb-3 block rounded-xl border border-line bg-panel2 p-3 hover:border-gold/50">
               <div className="flex items-baseline justify-between">
                 <span className="font-display text-sm font-bold text-gold">Nível {p.level} · {p.title}</span>
                 <span className="flex items-center gap-1 font-mono text-xs text-muted"><Icon name="coins" size={13} className="text-gold" />{p.coins.toLocaleString('pt-BR')}</span>

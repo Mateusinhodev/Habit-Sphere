@@ -1,12 +1,15 @@
 import { useState } from 'react';
 import { useDeleteReward, useProfile, useRedeem, useRefundRedemption, useShop, useUseRedemption } from '../api/hooks';
 import type { Redemption, Reward } from '../api/types';
+import { Link } from 'react-router-dom';
+import { Avatar } from '../components/Avatar';
 import { Icon } from '../components/Icon';
 import { RewardForm } from '../components/RewardForm';
 import { RewardIdeas } from '../components/RewardIdeas';
 import { btnGhost, btnPrimary, ErrorNote, Modal, Spinner } from '../components/ui';
 import { shortDate } from '../lib/format';
 import { affordability, nextReward, sortShop, splitRedemptions, xpLabel } from '../lib/game';
+import { useAuth } from '../store/auth';
 import { useToasts } from '../store/toast';
 
 function XpDays({ days }: { days: { day: string; xp: number }[] }) {
@@ -31,12 +34,13 @@ export function PlayerPage() {
   const refund = useRefundRedemption();
   const del = useDeleteReward();
   const push = useToasts((s) => s.push);
+  const user = useAuth((s) => s.user);
   const [editing, setEditing] = useState<Reward | 'new' | null>(null);
   const [confirm, setConfirm] = useState<Reward | null>(null);
   const [removing, setRemoving] = useState<Reward | null>(null);
   const [ideas, setIdeas] = useState(false);
 
-  if (profileQ.isError || shopQ.isError) return <ErrorNote>Não foi possível carregar o jogador.</ErrorNote>;
+  if (profileQ.isError || shopQ.isError) return <ErrorNote>Não foi possível carregar o nível.</ErrorNote>;
   const p = profileQ.data;
   const shop = shopQ.data;
   if (!p || !shop) return <Spinner />;
@@ -58,15 +62,21 @@ export function PlayerPage() {
   return (
     <>
       <div className="mb-5">
-        <h1 className="font-display text-2xl font-semibold">Jogador</h1>
+        <h1 className="font-display text-2xl font-semibold">Nível</h1>
         <p className="text-sm text-muted">Cada hábito, afazer e missão rende XP e moedas. Suba de nível e troque suas moedas por recompensas que você mesmo define.</p>
       </div>
 
       <section className="mb-6 grid gap-3 lg:grid-cols-3" aria-label="Perfil">
         <div className="rounded-2xl border border-gold/30 bg-panel p-5 lg:col-span-2">
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <div className="flex items-center gap-2 font-display text-2xl font-semibold text-gold"><Icon name="shield" size={24} />Nível {p.level} · {p.title}</div>
-            <span className="font-mono text-sm text-muted">{xpLabel(p.xp)} no total</span>
+          <div className="flex items-center gap-4">
+            {user && <Avatar user={user} size={64} />}
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <div className="flex items-center gap-2 font-display text-2xl font-semibold text-gold"><Icon name="shield" size={24} />Nível {p.level} · {p.title}</div>
+                <span className="font-mono text-sm text-muted">{xpLabel(p.xp)} no total</span>
+              </div>
+              <Link to="/configuracoes" className="text-xs text-muted underline hover:text-ink">Editar avatar</Link>
+            </div>
           </div>
           <div className="mt-3 h-3 overflow-hidden rounded-full bg-panel2" role="progressbar" aria-valuenow={p.into} aria-valuemin={0} aria-valuemax={p.span} aria-label="Progresso para o próximo nível">
             <div className="h-full rounded-full bg-gold transition-[width] duration-500" style={{ width: `${(p.into / p.span) * 100}%` }} />

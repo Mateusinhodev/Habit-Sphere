@@ -13,7 +13,7 @@ export const SHORTCUTS: { keys: string; label: string; to?: string }[] = [
   { keys: 'U', label: 'Universo', to: '/universo' },
   { keys: 'L', label: 'Relatórios', to: '/relatorios' },
   { keys: 'C', label: 'Conquistas', to: '/conquistas' },
-  { keys: 'J', label: 'Jogador', to: '/jogador' },
+  { keys: 'V', label: 'Nível', to: '/nivel' },
   { keys: 'N', label: 'Novo hábito', to: '/?novo=1' },
   { keys: ',', label: 'Configurações', to: '/configuracoes' },
   { keys: 'A', label: 'Central de ajuda', to: '/ajuda' },

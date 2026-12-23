@@ -1,12 +1,13 @@
 import { useMemo, useState } from 'react';
-import { useActivities, useAreas, useGoals } from '../api/hooks';
+import { Link } from 'react-router-dom';
+import { useActivities, useAreas, useGoals, useProfile } from '../api/hooks';
 import type { Goal, GoalInput, MissionKind } from '../api/types';
 import { AreaManager } from '../components/AreaManager';
 import { GoalForm } from '../components/GoalForm';
 import { GoalMap } from '../components/GoalMap';
 import { Icon } from '../components/Icon';
 import { ErrorNote, Spinner, btnPrimary } from '../components/ui';
-import { childrenOf, dueLabel, KIND_KEYS, KINDS, playerStats, sortGoals } from '../lib/goals';
+import { childrenOf, dueLabel, KIND_KEYS, KINDS, missionXp, sortGoals } from '../lib/goals';
 import { COLORS, tone } from '../lib/palette';
 
 type View = 'map' | 'list';
@@ -23,6 +24,7 @@ export function GoalsPage() {
   const hobbies = useActivities().data?.activities ?? [];
   const [areasOpen, setAreasOpen] = useState(false);
 
+  const profile = useProfile().data;
   const data = goalsQ.data;
   const areas = areasQ.data?.areas ?? [];
   const shown = useMemo(
@@ -33,7 +35,7 @@ export function GoalsPage() {
   if (goalsQ.isError) return <ErrorNote>Não foi possível carregar as missões.</ErrorNote>;
   if (!data || !areasQ.data) return <Spinner />;
   const { summary } = data;
-  const hero = playerStats(summary.byKind);
+  const mission = missionXp(summary.byKind);
   const areaById = new Map(areas.map((a) => [a.id, a]));
   const hobbyById = new Map(hobbies.map((h) => [h.id, h]));
   const shownIds = new Set(shown.map((g) => g.id));
@@ -54,15 +56,15 @@ export function GoalsPage() {
           <div className="flex items-baseline justify-between gap-2">
             <div className="flex items-center gap-2 font-display text-lg font-semibold text-gold">
               <Icon name="shield" size={20} />
-              Patente {hero.rank} · missões nv {hero.level}
+              {profile ? `Nível ${profile.level} · ${profile.title}` : 'Seu nível'}
             </div>
-            <span className="font-mono text-xs text-muted">{hero.xp} XP</span>
+            <Link to="/nivel" className="font-mono text-xs text-muted underline hover:text-ink">{profile ? `${profile.xp} XP` : 'ver nível'}</Link>
           </div>
-          <div className="mt-2.5 h-2.5 overflow-hidden rounded-full bg-panel2" role="progressbar" aria-valuenow={hero.intoLevel} aria-valuemin={0} aria-valuemax={hero.perLevel} aria-label="Progresso para o próximo nível">
-            <div className="h-full rounded-full bg-gold transition-[width] duration-500" style={{ width: `${(hero.intoLevel / hero.perLevel) * 100}%` }} />
+          <div className="mt-2.5 h-2.5 overflow-hidden rounded-full bg-panel2" role="progressbar" aria-valuenow={profile?.into ?? 0} aria-valuemin={0} aria-valuemax={profile?.span ?? 1} aria-label="Progresso para o próximo nível">
+            <div className="h-full rounded-full bg-gold transition-[width] duration-500" style={{ width: `${profile ? (profile.into / profile.span) * 100 : 0}%` }} />
           </div>
           <div className="mt-1.5 text-xs text-muted">
-            {hero.perLevel - hero.intoLevel} XP para o nível {hero.level + 1} · {summary.done}/{summary.total} missões cumpridas ({summary.percent}%)
+            {profile ? `${profile.span - profile.into} XP para o nível ${profile.level + 1} · ` : ''}{summary.done}/{summary.total} missões cumpridas ({summary.percent}%), que já renderam {mission.xp} de {mission.maxXp} XP
           </div>
         </div>
         {KIND_KEYS.map((k) => {

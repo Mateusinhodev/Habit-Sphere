@@ -9,15 +9,11 @@ export const KINDS: Record<MissionKind, { label: string; plural: string; color: 
 };
 export const KIND_KEYS: MissionKind[] = ['main', 'side'];
 
-const XP_PER_LEVEL = 150;
-const RANKS = ['Novato', 'Aprendiz', 'Aventureiro', 'Veterano', 'Herói', 'Lenda'];
-
-/** XP das missões cumpridas, nível e título (um nível a cada 150 XP). */
-export function playerStats(byKind: Record<MissionKind, { total: number; done: number }>) {
+/** XP que as missões cumpridas já renderam e o máximo possível com as missões criadas. O nível é um só (veja useProfile). */
+export function missionXp(byKind: Record<MissionKind, { total: number; done: number }>) {
   const xp = KIND_KEYS.reduce((sum, k) => sum + byKind[k].done * KINDS[k].xp, 0);
   const maxXp = KIND_KEYS.reduce((sum, k) => sum + byKind[k].total * KINDS[k].xp, 0);
-  const level = 1 + Math.floor(xp / XP_PER_LEVEL);
-  return { xp, maxXp, level, rank: RANKS[Math.min(level - 1, RANKS.length - 1)], intoLevel: xp % XP_PER_LEVEL, perLevel: XP_PER_LEVEL };
+  return { xp, maxXp };
 }
 
 export interface MapGoalNode {
