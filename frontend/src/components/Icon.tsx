@@ -1,14 +1,24 @@
 import {
   Cake, Candy, Coffee, Coins, Cookie, CupSoda, Gift, IceCreamCone, Pizza, Plane, Popcorn, Sandwich, ShoppingBag, Ticket, TreePalm, Utensils,
   Apple, AlarmClock, Award, BarChart3, Bell, BedDouble, Bike, BookOpen, Brain, Briefcase, Check, CheckCircle2, Clapperboard, Clock,
-  Code, Dice5, Droplet, Dumbbell, Flame, Flower2, Footprints, Gamepad2, Goal, GraduationCap, Guitar, Headphones, Heart, Hourglass, House,
+  Code, Dice5, Droplet, Dumbbell, Flame, Flower2, Footprints, Gamepad2, Goal, GraduationCap, Guitar, Headphones, Heart, Hourglass, House, Maximize2,
   Languages, Leaf, Library, Moon, Palette, PartyPopper, PenLine, Play, Smile, Sparkles, Star, Stethoscope, Sprout, Sunrise, Swords, Table2,
-  Pill, Tablets, Syringe, Droplets, Citrus, Smartphone, Undo2, Crown, Pause, Pencil, ScrollText, Shield, Target, Timer, Clock3, Trophy, Tv, Volleyball, Waves, Wallet, X, TriangleAlert, CircleHelp, type LucideIcon,
+  Mountain, Sun, User, Settings, LifeBuoy, Search, Pill, Tablets, Syringe, Droplets, Citrus, Smartphone, Undo2, Crown, Pause, Pencil, ScrollText, Shield, Target, Timer, Clock3, Trophy, Tv, Volleyball, Waves, Wallet, X, TriangleAlert, CircleHelp, type LucideIcon,
 } from 'lucide-react';
+import { useEffect, useState, type ComponentType } from 'react';
+import { catalogIfReady, isLucideKey, loadCatalog, LUCIDE_PREFIX, type Catalog } from './lucideCatalog';
+import { humanize } from '../lib/iconSearch';
 
-/** Chave (gravada no banco, até 16 caracteres) -> ícone Lucide + nome em português para leitores de tela. */
+/** Chave (gravada no banco) -> ícone Lucide + nome em português para leitores de tela. */
 export const ICON_SET: Record<string, { Cmp: LucideIcon; label: string }> = {
   book: { Cmp: BookOpen, label: 'Livro' },
+  mountain: { Cmp: Mountain, label: 'Montanha' },
+  moon: { Cmp: Moon, label: 'Lua' },
+  sun: { Cmp: Sun, label: 'Sol' },
+  user: { Cmp: User, label: 'Usuário' },
+  settings: { Cmp: Settings, label: 'Configurações' },
+  help: { Cmp: LifeBuoy, label: 'Ajuda' },
+  search: { Cmp: Search, label: 'Buscar' },
   brain: { Cmp: Brain, label: 'Mente' },
   library: { Cmp: Library, label: 'Biblioteca' },
   language: { Cmp: Languages, label: 'Idioma' },
@@ -67,6 +77,7 @@ export const ICON_SET: Record<string, { Cmp: LucideIcon; label: string }> = {
   shield: { Cmp: Shield, label: 'Escudo' },
   edit: { Cmp: Pencil, label: 'Editar' },
   pause: { Cmp: Pause, label: 'Pausar' },
+  focus: { Cmp: Maximize2, label: 'Tela de foco' },
   manual: { Cmp: Clock3, label: 'Registrar tempo' },
   party: { Cmp: PartyPopper, label: 'Comemoração' },
   pizza: { Cmp: Pizza, label: 'Pizza' },
@@ -122,19 +133,58 @@ const LEGACY: Record<string, string> = {
 };
 
 export function iconKey(raw: string): string | null {
+  if (isLucideKey(raw)) return raw.length > LUCIDE_PREFIX.length ? raw : null;
   if (ICON_SET[raw]) return raw;
   const bare = raw.replace(/\uFE0F/g, '');
   return LEGACY[bare] ?? null;
 }
 
-export const iconComponent = (name: string): LucideIcon => ICON_SET[iconKey(name) ?? '']?.Cmp ?? CircleHelp;
+/** Biblioteca completa: carrega o catálogo (arquivo separado) na primeira vez que um ícone dela aparece. */
+export function useCatalog(enabled = true): Catalog | null {
+  const [cat, setCat] = useState<Catalog | null>(catalogIfReady);
+  useEffect(() => {
+    if (!enabled || cat) return;
+    let alive = true;
+    loadCatalog().then((c) => alive && setCat(c)).catch(() => {});
+    return () => { alive = false; };
+  }, [enabled, cat]);
+  return cat;
+}
+
+const Blank = ({ size = 20, width, height, x, y }: { size?: number; width?: number | string; height?: number | string; x?: number; y?: number }) => (
+  <svg width={width ?? size} height={height ?? size} x={x} y={y} viewBox="0 0 24 24" aria-hidden />
+);
+
+const wrappers = new Map<string, ComponentType<any>>();
+/** Componente do ícone (aceita x, y, width, height, color... como os ícones Lucide, inclusive dentro de <svg>). */
+export const iconComponent = (name: string): LucideIcon => {
+  const key = iconKey(name);
+  if (key && isLucideKey(key)) {
+    let W = wrappers.get(key);
+    if (!W) {
+      const id = key.slice(LUCIDE_PREFIX.length);
+      W = (props: any) => {
+        const cat = useCatalog();
+        const C = cat?.get(id);
+        return C ? <C {...props} /> : <Blank {...props} />;
+      };
+      wrappers.set(key, W);
+    }
+    return W as unknown as LucideIcon;
+  }
+  return ICON_SET[key ?? '']?.Cmp ?? CircleHelp;
+};
 
 export function Icon({ name, size = 20, className, title }: { name: string; size?: number; className?: string; title?: boolean }) {
   const key = iconKey(name);
-  const entry = key ? ICON_SET[key] : null;
-  const Cmp = entry?.Cmp ?? CircleHelp;
-  return <Cmp size={size} strokeWidth={2} className={className} aria-hidden={title ? undefined : true} aria-label={title ? entry?.label : undefined} role={title ? 'img' : undefined} />;
+  const label = iconLabel(name);
+  const Cmp = key && isLucideKey(key) ? iconComponent(key) : ICON_SET[key ?? '']?.Cmp ?? CircleHelp;
+  return <Cmp size={size} strokeWidth={2} className={className} aria-hidden={title ? undefined : true} aria-label={title ? label : undefined} role={title ? 'img' : undefined} />;
 }
 
 /** Nome em texto para notificações do navegador e leitores de tela. */
-export const iconLabel = (name: string): string => ICON_SET[iconKey(name) ?? '']?.label ?? '';
+export const iconLabel = (name: string): string => {
+  const key = iconKey(name);
+  if (key && isLucideKey(key)) return humanize(key.slice(LUCIDE_PREFIX.length));
+  return ICON_SET[key ?? '']?.label ?? '';
+};

@@ -2,7 +2,8 @@ import { FormEvent, useState } from 'react';
 import { ApiError } from '../api/client';
 import { useAreas, useDeleteArea, useSaveArea } from '../api/hooks';
 import type { Area, ColorKey } from '../api/types';
-import { COLOR_KEYS, COLOR_NAMES, COLORS, tone } from '../lib/palette';
+import { COLORS, tone } from '../lib/palette';
+import { ColorPicker } from './ColorPicker';
 import { btnGhost, btnPrimary, ConfirmDelete, ErrorNote, Field, IconPicker, inputCls, Modal } from './ui';
 import { Icon } from './Icon';
 
@@ -32,14 +33,7 @@ function AreaForm({ area, onDone }: { area: Area | null; onDone: () => void }) {
       <Field label="Nome da área">
         <input className={inputCls} value={name} onChange={(e) => setName(e.target.value)} maxLength={40} required placeholder="Ex.: Esportes" />
       </Field>
-      <fieldset className="mb-4">
-        <legend className="mb-1.5 text-xs font-semibold text-muted">Cor da esfera</legend>
-        <div className="flex flex-wrap gap-2">
-          {COLOR_KEYS.map((c) => (
-            <button type="button" key={c} onClick={() => setColor(c)} aria-pressed={color === c} aria-label={COLOR_NAMES[c]} title={COLOR_NAMES[c]} style={{ background: COLORS[c] }} className={`h-8 w-8 rounded-full ${color === c ? 'ring-2 ring-ink ring-offset-2 ring-offset-panel' : ''}`} />
-          ))}
-        </div>
-      </fieldset>
+      <ColorPicker value={color} onChange={setColor} label="Cor da esfera" />
       <IconPicker value={icon} onChange={setIcon} />
       <div className="flex flex-wrap items-center justify-between gap-3">
         {area ? (

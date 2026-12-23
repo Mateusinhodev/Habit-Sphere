@@ -1,9 +1,10 @@
 import { FormEvent, useState } from 'react';
 import { ApiError } from '../api/client';
 import { useDeleteMed, useSaveMed } from '../api/hooks';
-import type { Med, MedKind } from '../api/types';
+import type { ColorKey, Med, MedKind } from '../api/types';
 import { KIND_LABEL } from '../lib/health';
-import { COLOR_KEYS, COLOR_NAMES, COLORS, WEEKDAY_ORDER, WEEKDAY_SHORT } from '../lib/palette';
+import { WEEKDAY_ORDER, WEEKDAY_SHORT } from '../lib/palette';
+import { ColorPicker } from './ColorPicker';
 import { MED_ICONS } from './Icon';
 import { btnGhost, btnPrimary, ConfirmDelete, ErrorNote, Field, IconPicker, inputCls, Modal } from './ui';
 
@@ -28,7 +29,9 @@ export function MedForm({ med, today, onClose }: { med?: Med; today: string; onC
   const [stock, setStock] = useState(med?.stock === null || med?.stock === undefined ? '' : String(med.stock));
   const [notes, setNotes] = useState(med?.notes ?? '');
   const [icon, setIcon] = useState(med?.icon ?? 'pill');
-  const [color, setColor] = useState(med?.color ?? 'violet');
+  const [color, setColor] = useState<ColorKey>(med?.color ?? 'violet');
+  // abre as opções extras ao editar um cadastro que já usa alguma delas
+  const advancedOpen = !!med && (med.kind !== 'medicine' || med.endDay !== null || med.stock !== null || !!med.notes);
   const [error, setError] = useState('');
   const save = useSaveMed();
   const del = useDeleteMed();
@@ -71,18 +74,7 @@ export function MedForm({ med, today, onClose }: { med?: Med; today: string; onC
           <input className={inputCls} value={name} onChange={(e) => setName(e.target.value)} maxLength={80} required placeholder="Ex.: Vitamina D" />
         </Field>
 
-        <fieldset className="mb-4">
-          <legend className="mb-1.5 text-xs font-semibold text-muted">Tipo</legend>
-          <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Tipo">
-            {KINDS.map((k) => (
-              <button type="button" key={k} role="radio" aria-checked={kind === k} onClick={() => setKind(k)} className={`rounded-lg border px-3 py-2 text-sm ${kind === k ? 'border-gold bg-gold/15 text-gold' : 'border-line bg-panel2 text-muted'}`}>
-                {KIND_LABEL[k]}
-              </button>
-            ))}
-          </div>
-        </fieldset>
-
-        <Field label="Dose por vez (opcional)" hint="Texto livre, só para você lembrar. Ex.: 1 comprimido, 500 mg, 10 gotas.">
+        <Field label="Dose por vez (opcional)">
           <input className={inputCls} value={dose} onChange={(e) => setDose(e.target.value)} maxLength={60} placeholder="1 comprimido" />
         </Field>
 
@@ -120,6 +112,20 @@ export function MedForm({ med, today, onClose }: { med?: Med; today: string; onC
           </div>
         </fieldset>
 
+        <details className="mb-4 rounded-xl border border-line bg-panel2/40 px-3.5 py-2.5" open={advancedOpen}>
+          <summary className="cursor-pointer text-sm font-semibold text-muted">Mais opções (tipo, duração, estoque, cor)</summary>
+          <div className="mt-3">
+        <fieldset className="mb-4">
+            <legend className="mb-1.5 text-xs font-semibold text-muted">Tipo</legend>
+            <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Tipo">
+              {KINDS.map((k) => (
+                <button type="button" key={k} role="radio" aria-checked={kind === k} onClick={() => setKind(k)} className={`rounded-lg border px-3 py-2 text-sm ${kind === k ? 'border-gold bg-gold/15 text-gold' : 'border-line bg-panel2 text-muted'}`}>
+                  {KIND_LABEL[k]}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+
         <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field label="Início do tratamento">
             <input type="date" required className={inputCls} value={startDay} onChange={(e) => setStartDay(e.target.value)} />
@@ -143,16 +149,12 @@ export function MedForm({ med, today, onClose }: { med?: Med; today: string; onC
 
         <IconPicker value={icon} onChange={setIcon} icons={MED_ICONS} />
 
-        <fieldset className="mb-4">
-          <legend className="mb-1.5 text-xs font-semibold text-muted">Cor</legend>
-          <div className="flex flex-wrap gap-2">
-            {COLOR_KEYS.map((c) => (
-              <button type="button" key={c} onClick={() => setColor(c)} aria-pressed={color === c} aria-label={COLOR_NAMES[c]} title={COLOR_NAMES[c]} className={`h-8 w-8 rounded-full border-2 ${color === c ? 'border-ink' : 'border-transparent'}`} style={{ background: COLORS[c] }} />
-            ))}
-          </div>
-        </fieldset>
+        <ColorPicker value={color} onChange={setColor} />
 
-        <p className="mb-4 text-xs text-dim">O Habit Sphere é um lembrete e um diário. Ele não substitui orientação médica: siga sempre a receita e o que seu médico ou farmacêutico indicou.</p>
+          </div>
+        </details>
+
+        <p className="mb-4 text-xs text-dim">Lembrete e diário, não substitui orientação médica: siga sempre a receita do seu médico.</p>
 
         <div className="flex flex-wrap items-center justify-between gap-3">
           {med ? (

@@ -1,5 +1,5 @@
 import { ReactNode, useEffect, useRef, useState } from 'react';
-import { Icon, PICKER_ICONS, iconKey, iconLabel } from './Icon';
+import { Icon } from './Icon';
 import { useToasts } from '../store/toast';
 
 export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
@@ -112,17 +112,4 @@ export function ConfirmDelete({ label, warning, pending, onConfirm }: { label: s
   );
 }
 
-export function IconPicker({ value, onChange, icons = PICKER_ICONS }: { value: string; onChange: (icon: string) => void; icons?: string[] }) {
-  return (
-    <fieldset className="mb-4">
-      <legend className="mb-1.5 text-xs font-semibold text-muted">Ícone</legend>
-      <div className="flex flex-wrap gap-1.5">
-        {icons.map((i) => (
-          <button type="button" key={i} onClick={() => onChange(i)} aria-pressed={iconKey(value) === i} aria-label={iconLabel(i)} title={iconLabel(i)} className={`flex h-10 w-10 items-center justify-center rounded-lg border ${iconKey(value) === i ? 'border-gold bg-gold/15 text-gold' : 'border-line bg-panel2 text-muted hover:text-ink'}`}>
-            <Icon name={i} size={20} />
-          </button>
-        ))}
-      </div>
-    </fieldset>
-  );
-}
+export { IconPicker } from './IconPicker';
