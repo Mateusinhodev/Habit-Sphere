@@ -8,8 +8,8 @@ export interface Streaks {
 /**
  * Sequência de dias concluídos.
  * - Dia concluído soma +1 (mesmo fora dos dias agendados).
- * - Dia agendado e não concluído zera a sequência, exceto o dia de hoje (ainda dá tempo).
- * - Dia não agendado não quebra a sequência.
+ * - Dia agendado perdido zera a sequência. Hoje só conta como perdido depois que passa (ainda dá tempo).
+ * - Dia não agendado (folga) não quebra a sequência.
  */
 export function computeStreaks(
   completed: Set<string>,
@@ -42,7 +42,7 @@ export interface HabitDays {
  * Sequência geral ("dias ativos seguidos"): o dia só conta quando TODOS os hábitos
  * agendados naquele dia foram concluídos. Atividades avulsas não entram.
  * - Dia sem nenhum hábito agendado (ou antes de existirem hábitos) é neutro: não soma nem quebra.
- * - Dia com hábito pendente zera a sequência, exceto hoje (ainda dá tempo).
+ * - Dia com algum hábito pendente zera a sequência; hoje só quebra depois de acabar.
  */
 export function computeOverallStreak(habits: HabitDays[], today: string): Streaks {
   if (!habits.length) return { current: 0, best: 0 };

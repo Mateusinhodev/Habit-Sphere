@@ -25,6 +25,7 @@ export interface Habit {
   weekdays: number[];
   /** horários do dia ('HH:MM', ordenados); vazio = sem horário. Quantidade = vezes ao dia. */
   times: string[];
+  /** "depois de...": o hábito ou momento em que este hábito se encaixa */
   createdAt: string;
   createdDay: string;
 }

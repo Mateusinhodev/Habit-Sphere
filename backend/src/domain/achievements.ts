@@ -218,6 +218,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     ['area_complete_3', 3, 'Mestre de várias áreas', 'Domine 3 áreas cumprindo todas as suas missões.', 'sparkles'],
   ]),
 
+
   // ----- Saúde e foco: medicamentos, vitaminas e tempo de tela
   ...track('health', 'doses', (s) => s.dosesTaken, [
     ['dose_1', 1, 'Primeira dose', 'Marque sua primeira dose de medicamento ou vitamina.', 'pill'],

@@ -5,6 +5,21 @@ import { DayRow, HabitStats, loadUserStats } from './stats';
 
 export type HabitStatus = 'done' | 'running' | 'partial' | 'pending' | 'rest';
 
+/**
+ * Um caractere por dia, para os mapas de calor dos hábitos:
+ * d = concluído, m = perdido (estava agendado), o = sem agenda, p = hoje ainda pendente, f = dia futuro.
+ */
+function dayCodes(hs: HabitStats, completed: Set<string> | undefined, days: string[], today: string): string {
+  return days
+    .map((d) => {
+      if (d > today) return 'f';
+      if (completed?.has(d)) return 'd';
+      if (d < hs.habit.createdDay || !hs.habit.weekdays.includes(weekday(d))) return 'o';
+      return d === today ? 'p' : 'm';
+    })
+    .join('');
+}
+
 export async function getDashboard(user: AuthUser) {
   const now = new Date();
   const stats = await loadUserStats(user, now);
@@ -45,11 +60,13 @@ export async function getDashboard(user: AuthUser) {
       timesDone: timesDoneBy.get(hs.habit.id) ?? 0,
       scheduledToday,
       seconds,
+      sessionSeconds: isRunning ? runningElapsed : 0,
       goalSeconds,
       progress: Math.min(1, seconds / goalSeconds),
       status,
       running: isRunning,
       streak: hs.streak,
+      recent: dayCodes(hs, stats.completedSets.get(hs.habit.id), eachDay(addDays(stats.today, -13), stats.today), stats.today),
     };
   });
 
@@ -169,6 +186,7 @@ export async function getReport(user: AuthUser, period: ReportPeriod, anchorDay?
       completionRate: scheduledDays ? Math.min(1, completedDays / scheduledDays) : null,
       currentStreak: hs.streak,
       bestStreak: hs.bestStreak,
+      calendar: dayCodes(hs, stats.completedSets.get(hs.habit.id), eachDay(from, to), stats.today),
     };
   });
 
