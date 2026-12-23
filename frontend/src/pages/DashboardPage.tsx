@@ -1,15 +1,19 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useDashboard, useHabits, useStartTimer, useStopTimer } from '../api/hooks';
 import type { DashboardActivity, DashboardHabit } from '../api/types';
 import { ActivityForm } from '../components/ActivityForm';
 import { AreaManager } from '../components/AreaManager';
+import { FocusScreen } from '../components/FocusScreen';
+import { HabitDots } from '../components/ReportParts';
 import { HabitForm } from '../components/HabitForm';
 import { HealthSection } from '../components/HealthSection';
 import { TodoSection } from '../components/TodoSection';
 import { ManualForm, type ManualTarget } from '../components/ManualForm';
 import { btnGhost, btnPrimary, Spinner, useNow } from '../components/ui';
 import { nextSlot } from '../lib/habitAlerts';
-import { formatClock, formatDuration, longDate } from '../lib/format';
+import { DigitalClock } from '../components/DigitalClock';
+import { byTime, formatClock, formatDuration, longDate, perTimeMinutes } from '../lib/format';
 import { COLORS } from '../lib/palette';
 import { useAuth } from '../store/auth';
 import { useQueryClient } from '@tanstack/react-query';
@@ -28,7 +32,7 @@ function StatCard({ icon, value, label }: { icon: string; value: string | number
   );
 }
 
-function HabitRow({ h, fetchedAt, onManual, onEdit }: { h: DashboardHabit; fetchedAt: number; onManual: () => void; onEdit: () => void }) {
+function HabitRow({ h, fetchedAt, onManual, onEdit, onFocus }: { h: DashboardHabit; fetchedAt: number; onManual: () => void; onEdit: () => void; onFocus: () => void }) {
   const now = useNow(h.running);
   const start = useStartTimer();
   const stop = useStopTimer();
@@ -47,9 +51,10 @@ function HabitRow({ h, fetchedAt, onManual, onEdit }: { h: DashboardHabit; fetch
           {done && <span className="rounded-full bg-ok/15 px-2 py-0.5 text-xs font-semibold text-ok">Concluído</span>}
         </div>
         <div className="mt-0.5 font-mono text-xs text-muted">
-          {h.areaName} · meta {formatDuration(h.goalSeconds)} · {h.streak > 0 ? `${h.streak} ${h.streak === 1 ? 'dia seguido' : 'dias seguidos'}` : 'sem sequência'}
+          {h.areaName} · meta {h.times.length > 1 ? `${h.times.length} × ${formatDuration(perTimeMinutes(h.minMinutes, h.times.length) * 60)} = ${formatDuration(h.goalSeconds)}` : formatDuration(h.goalSeconds)} · {h.streak > 0 ? `${h.streak} ${h.streak === 1 ? 'dia seguido' : 'dias seguidos'}` : 'sem sequência'}
           {!h.scheduledToday && ' · folga hoje'}
         </div>
+        <div className="mt-1.5"><HabitDots recent={h.recent} color={color} name={h.name} /></div>
         {h.times.length > 0 && (
           <div className="mt-0.5 font-mono text-xs text-muted">
             <Icon name="alarm" size={13} className="mr-1 inline align-text-bottom" />
@@ -69,9 +74,12 @@ function HabitRow({ h, fetchedAt, onManual, onEdit }: { h: DashboardHabit; fetch
       <div className="flex gap-2">
         <button onClick={onManual} title="Registrar tempo manualmente" aria-label={`Registrar tempo de ${h.name} manualmente`} className="h-10 w-10 rounded-full border border-line bg-panel2 flex items-center justify-center text-muted hover:text-ink"><Icon name="manual" size={18} /></button>
         <button onClick={onEdit} title="Editar hábito" aria-label={`Editar ${h.name}`} className="h-10 w-10 rounded-full border border-line bg-panel2 flex items-center justify-center text-muted hover:text-ink"><Icon name="edit" size={17} /></button>
+        {h.running && (
+          <button onClick={onFocus} title="Abrir tela de foco" aria-label={`Abrir tela de foco de ${h.name}`} className="h-10 w-10 rounded-full border border-line bg-panel2 flex items-center justify-center text-muted hover:text-ink"><Icon name="focus" size={17} /></button>
+        )}
         <button
           disabled={busy}
-          onClick={() => (h.running ? stop.mutate({ kind: 'habit', id: h.id, name: h.name }) : start.mutate({ kind: 'habit', id: h.id }))}
+          onClick={() => (h.running ? stop.mutate({ kind: 'habit', id: h.id, name: h.name }) : start.mutate({ kind: 'habit', id: h.id }, { onSuccess: onFocus }))}
           aria-label={h.running ? `Pausar ${h.name}` : `Iniciar ${h.name}`}
           title={h.running ? 'Pausar' : 'Iniciar cronômetro'}
           className="flex h-10 w-10 items-center justify-center rounded-full font-bold text-[#0a0a14]"
@@ -122,28 +130,41 @@ export function DashboardPage() {
   const { data: habitList } = useHabits();
   const user = useAuth((s) => s.user);
   const qc = useQueryClient();
-  const [creating, setCreating] = useState(false);
+  const [params, setParams] = useSearchParams();
+  const [creating, setCreating] = useState(params.get('novo') === '1');
+  useEffect(() => {
+    if (params.get('novo') === '1') {
+      setCreating(true);
+      setParams({}, { replace: true });
+    }
+  }, [params, setParams]);
   const [editing, setEditing] = useState<number | null>(null);
   const [manual, setManual] = useState<ManualTarget | null>(null);
   const [creatingActivity, setCreatingActivity] = useState(false);
   const [editingActivity, setEditingActivity] = useState<number | null>(null);
   const [areasOpen, setAreasOpen] = useState(false);
+  const [focusId, setFocusId] = useState<number | null>(null);
 
   if (isLoading) return <Spinner />;
   if (error || !data) return <p className="py-16 text-center text-danger">Não foi possível carregar o painel. <button className="underline" onClick={() => qc.invalidateQueries({ queryKey: ['dashboard'] })}>Tentar de novo</button></p>;
 
-  const scheduled = data.habits.filter((h) => h.scheduledToday || h.status !== 'rest');
-  const resting = data.habits.filter((h) => !h.scheduledToday && h.status === 'rest');
+  // em ordem de horário (sem horário no fim)
+  const scheduled = byTime(data.habits.filter((h) => h.scheduledToday || h.status !== 'rest'));
+  const resting = byTime(data.habits.filter((h) => !h.scheduledToday && h.status === 'rest'));
   const s = data.summary;
   const editingHabit = habitList?.habits.find((h) => h.id === editing);
+  const focusHabit = data.habits.find((h) => h.id === focusId);
   const editingAct = data.activities.find((a) => a.id === editingActivity);
   const atLimit = data.habits.length >= MAX_HABITS;
 
   return (
     <>
-      <div className="mb-6">
-        <h1 className="font-display text-2xl font-semibold">Olá, {user?.name.split(' ')[0]}</h1>
-        <p className="text-sm text-muted first-letter:uppercase">{longDate(data.date)}</p>
+      <div className="mb-6 flex items-center justify-between gap-4">
+        <div>
+          <h1 className="font-display text-2xl font-semibold">Olá, {user?.name.split(' ')[0]}</h1>
+          <p className="text-sm text-muted first-letter:uppercase">{longDate(data.date)}</p>
+        </div>
+        <DigitalClock />
       </div>
 
       <section className="mb-8 grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6" aria-label="Resumo do dia">
@@ -154,6 +175,7 @@ export function DashboardPage() {
         <StatCard icon="chart" value={`${s.completionPercent}%`} label="Conclusão do dia" />
         <StatCard icon="flame" value={data.streak.current} label={`Dias seguidos com 100% dos hábitos · recorde ${data.streak.best}`} />
       </section>
+
 
       <div className="mb-3 flex items-center justify-between">
         <h2 className="font-display text-base font-semibold">Hábitos de hoje</h2>
@@ -176,7 +198,7 @@ export function DashboardPage() {
           {scheduled.length === 0 && <p className="mb-3 text-sm text-muted">Nenhum hábito agendado para hoje.</p>}
           <ul className="flex flex-col gap-2.5">
             {scheduled.map((h) => (
-              <HabitRow key={h.id} h={h} fetchedAt={dataUpdatedAt} onManual={() => setManual({ kind: 'habit', id: h.id, name: h.name, goalSeconds: h.goalSeconds, seconds: h.seconds })} onEdit={() => setEditing(h.id)} />
+              <HabitRow key={h.id} h={h} fetchedAt={dataUpdatedAt} onManual={() => setManual({ kind: 'habit', id: h.id, name: h.name, goalSeconds: h.goalSeconds, seconds: h.seconds })} onEdit={() => setEditing(h.id)} onFocus={() => setFocusId(h.id)} />
             ))}
           </ul>
           {resting.length > 0 && (
@@ -184,7 +206,7 @@ export function DashboardPage() {
               <summary className="cursor-pointer text-sm text-muted">Folga hoje ({resting.length})</summary>
               <ul className="mt-3 flex flex-col gap-2.5">
                 {resting.map((h) => (
-                  <HabitRow key={h.id} h={h} fetchedAt={dataUpdatedAt} onManual={() => setManual({ kind: 'habit', id: h.id, name: h.name, goalSeconds: h.goalSeconds, seconds: h.seconds })} onEdit={() => setEditing(h.id)} />
+                  <HabitRow key={h.id} h={h} fetchedAt={dataUpdatedAt} onManual={() => setManual({ kind: 'habit', id: h.id, name: h.name, goalSeconds: h.goalSeconds, seconds: h.seconds })} onEdit={() => setEditing(h.id)} onFocus={() => setFocusId(h.id)} />
                 ))}
               </ul>
             </details>
@@ -214,6 +236,7 @@ export function DashboardPage() {
       <HealthSection />
 
       {creating && <HabitForm onClose={() => setCreating(false)} onManageAreas={() => setAreasOpen(true)} />}
+      {focusHabit && <FocusScreen habit={focusHabit} fetchedAt={dataUpdatedAt} onClose={() => setFocusId(null)} />}
       {editingHabit && <HabitForm habit={editingHabit} onClose={() => setEditing(null)} onManageAreas={() => setAreasOpen(true)} />}
       {manual && <ManualForm target={manual} onClose={() => setManual(null)} />}
       {creatingActivity && <ActivityForm onClose={() => setCreatingActivity(false)} onManageAreas={() => setAreasOpen(true)} />}

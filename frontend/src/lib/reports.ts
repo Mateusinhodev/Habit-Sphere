@@ -56,14 +56,53 @@ export function heatLevel(p: DayPoint): number | null {
   return 4;
 }
 
-/** Distribui os dias em colunas de semana (domingo primeiro), preenchendo o começo com vazios. */
-export function weekColumns(days: DayPoint[]): (DayPoint | null)[][] {
+/** Distribui os dias em colunas de semana (domingo primeiro, da esquerda para a direita), preenchendo o começo com vazios. */
+export function weekColumns<T extends { day: string }>(days: T[]): (T | null)[][] {
   if (!days.length) return [];
   const lead = new Date(`${days[0].day}T12:00:00Z`).getUTCDay();
-  const cells: (DayPoint | null)[] = [...Array(lead).fill(null), ...days];
-  const cols: (DayPoint | null)[][] = [];
+  const cells: (T | null)[] = [...Array(lead).fill(null), ...days];
+  const cols: (T | null)[][] = [];
   for (let i = 0; i < cells.length; i += 7) cols.push(cells.slice(i, i + 7));
   return cols;
+}
+
+/**
+ * Escala "redonda" para o eixo Y: o menor passo (de `steps`, ou 1/2/5 × 10^k) que cabe o valor máximo em até 5 faixas.
+ * Devolve o topo do eixo e as marcas (de 0 ao topo).
+ */
+export function niceScale(maxValue: number, steps?: number[]): { top: number; ticks: number[] } {
+  const max = Math.max(maxValue, 1e-9);
+  let candidates = steps;
+  if (!candidates) {
+    const mag = 10 ** Math.floor(Math.log10(max));
+    candidates = [1, 2, 2.5, 5, 10, 20, 25, 50, 100].map((k) => k * mag / 10);
+  }
+  const step = candidates.find((st) => Math.ceil(max / st) <= 5) ?? candidates[candidates.length - 1];
+  const n = Math.max(1, Math.ceil(max / step));
+  return { top: n * step, ticks: Array.from({ length: n + 1 }, (_, i) => i * step) };
+}
+
+/** Média móvel simples (janela `size`), ignorando os vazios; `null` quando a janela não tem nenhum valor. */
+export function movingAverage(values: (number | null)[], size = 7): (number | null)[] {
+  return values.map((cur, i) => {
+    if (cur === null) return null;
+    const win = values.slice(Math.max(0, i - size + 1), i + 1).filter((v): v is number => v !== null);
+    return win.length ? win.reduce((a, v) => a + v, 0) / win.length : null;
+  });
+}
+
+/** Nomes dos meses para o topo do mapa de calor: marca a primeira coluna em que um mês novo aparece. */
+export function monthMarks<T extends { day: string }>(cols: (T | null)[][]): (string | null)[] {
+  const names = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+  let last = -1;
+  return cols.map((col) => {
+    const first = col.find((c) => c !== null);
+    if (!first) return null;
+    const m = Number(first.day.slice(5, 7)) - 1;
+    if (m === last) return null;
+    last = m;
+    return names[m];
+  });
 }
 
 /** Agrupa dias em baldes (semanas) quando o período é longo demais para uma barra por dia. */

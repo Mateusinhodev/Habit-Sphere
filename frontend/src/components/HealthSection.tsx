@@ -4,10 +4,10 @@ import { useDeleteScreen, useDose, useMedDay, useMedHistory, useMeds, useSaveScr
 import type { DoseItem, Med, ScreenApp, ScreenData } from '../api/types';
 import { Icon } from './Icon';
 import { MedForm } from './MedForm';
-import { BarChart, Card, ProgressRow, Section, StatCard } from './ReportParts';
+import { BarChart, Card, HeatGrid, ProgressRow, Section, StatCard } from './ReportParts';
 import { btnGhost, btnPrimary, inputCls, Spinner } from './ui';
 import { shortDate } from '../lib/format';
-import { DOSE_STATE, KIND_LABEL, minutesLabel, scheduleLabel, stockLabel, toPoints } from '../lib/health';
+import { DOSE_STATE, minutesLabel, stockLabel, toPoints } from '../lib/health';
 import { COLORS, tone } from '../lib/palette';
 import type { ColorKey } from '../api/types';
 
@@ -22,20 +22,19 @@ function DoseRow({ d, date }: { d: DoseItem; date: string }) {
   const done = d.state === 'taken' || d.state === 'skipped';
   const act = (status: 'taken' | 'skipped' | null) => dose.mutate({ medId: d.medId, slot: d.slot, status, day: date });
   return (
-    <li className={`rounded-xl border bg-panel px-3.5 py-3 ${d.state === 'due' ? 'border-gold/60' : d.state === 'late' ? 'border-danger/50' : 'border-line'} ${done ? 'opacity-75' : ''}`}>
+    <li className={`rounded-xl border bg-panel px-3 py-2 ${d.state === 'due' ? 'border-gold/60' : d.state === 'late' ? 'border-danger/50' : 'border-line'} ${done ? 'opacity-75' : ''}`}>
       <div className="flex flex-wrap items-center gap-3">
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full" style={{ background: `${color}33`, color: tone(color) }} aria-hidden><Icon name={d.icon} size={18} /></span>
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full" style={{ background: `${color}33`, color: tone(color) }} aria-hidden><Icon name={d.icon} size={16} /></span>
         <div className="min-w-0 flex-1 basis-40">
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-semibold">{d.name}</span>
-            <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${st.cls}`}>{st.label}</span>
+            {d.state !== 'upcoming' && <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${st.cls}`}>{st.label}</span>}
           </div>
           <div className="font-mono text-xs text-muted">
             {d.time}
             {d.dose && ` · ${d.dose}`}
-            {d.total > 1 && ` · dose ${d.slot + 1} de ${d.total}`}
+            {d.notes && ` · ${d.notes}`}
           </div>
-          {d.notes && <div className="mt-0.5 text-xs text-dim">{d.notes}</div>}
         </div>
         <div className="flex shrink-0 gap-2">
           {done ? (
@@ -56,7 +55,7 @@ function DoseRow({ d, date }: { d: DoseItem; date: string }) {
   );
 }
 
-function MedCard({ med, rate, onEdit }: { med: Med; rate: number | null | undefined; onEdit: () => void }) {
+function MedCard({ med, onEdit }: { med: Med; onEdit: () => void }) {
   const color = colorOf(med.color);
   const stock = stockLabel(med);
   return (
@@ -66,15 +65,13 @@ function MedCard({ med, rate, onEdit }: { med: Med; rate: number | null | undefi
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-semibold">{med.name}</span>
-            <span className="rounded-full bg-panel2 px-2 py-0.5 text-[11px] text-muted">{KIND_LABEL[med.kind]}</span>
             {med.ended && <span className="rounded-full bg-panel3 px-2 py-0.5 text-[11px] text-muted">tratamento encerrado</span>}
             {!med.ended && !med.active && <span className="rounded-full bg-panel3 px-2 py-0.5 text-[11px] text-muted">começa em {shortDate(med.startDay)}</span>}
           </div>
-          <div className="mt-0.5 text-xs text-muted">{med.dose ? `${med.dose} · ` : ''}{scheduleLabel(med)}</div>
-          <div className="mt-1 flex flex-wrap gap-x-4 gap-y-0.5 text-xs">
-            {med.endDay && <span className="text-dim">até {shortDate(med.endDay)}</span>}
-            {stock && <span className={stock.low ? 'font-semibold text-danger' : 'text-dim'}>{stock.low && <Icon name="warning" size={12} className="mr-1 inline align-text-bottom" />}estoque: {stock.text}</span>}
-            {rate !== null && rate !== undefined && <span className="text-dim">adesão em 30 dias: {pctText(rate)}</span>}
+          <div className="mt-0.5 text-xs text-muted">
+            {med.dose ? `${med.dose} · ` : ''}{med.times.length}× ao dia ({med.times.join(', ')})
+            {med.endDay && ` · até ${shortDate(med.endDay)}`}
+            {stock?.low && <span className="font-semibold text-danger"> · <Icon name="warning" size={12} className="mr-0.5 inline align-text-bottom" />estoque: {stock.text}</span>}
           </div>
         </div>
         <button onClick={onEdit} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-line text-muted hover:text-ink" aria-label={`Editar ${med.name}`} title="Editar"><Icon name="edit" size={15} /></button>
@@ -85,6 +82,7 @@ function MedCard({ med, rate, onEdit }: { med: Med; rate: number | null | undefi
 
 function MedsTab() {
   const [date, setDate] = useState('');
+  const [pickDay, setPickDay] = useState(false);
   const day = useMedDay(date || undefined);
   const list = useMeds();
   const hist = useMedHistory(30);
@@ -94,19 +92,22 @@ function MedsTab() {
   const today = list.data.today;
   const viewing = day.data.date;
   const s = day.data.summary;
-  const rates = new Map((hist.data?.perMed ?? []).map((m) => [m.medId, m.rate]));
   const hasMeds = list.data.meds.length > 0;
   const pct = s.scheduled ? s.taken / s.scheduled : 0;
 
   return (
     <>
-      <Section title={viewing === today ? 'Doses de hoje' : `Doses de ${shortDate(viewing)}`} subtitle="Marque cada dose quando tomar. Você pode corrigir um registro a qualquer momento.">
+      <Section title={viewing === today ? 'Doses de hoje' : `Doses de ${shortDate(viewing)}`}>
         <div className="mb-3 flex flex-wrap items-center gap-3">
-          <label className="flex items-center gap-2 text-xs text-muted">
-            Dia
-            <input type="date" className={`${inputCls} !w-auto`} value={viewing} max={today} onChange={(e) => setDate(e.target.value === today ? '' : e.target.value)} aria-label="Escolher o dia" />
-          </label>
-          {viewing !== today && <button className="text-xs underline text-muted" onClick={() => setDate('')}>Voltar para hoje</button>}
+          {pickDay ? (
+            <label className="flex items-center gap-2 text-xs text-muted">
+              Dia
+              <input type="date" className={`${inputCls} !w-auto`} value={viewing} max={today} onChange={(e) => setDate(e.target.value === today ? '' : e.target.value)} aria-label="Escolher o dia" />
+            </label>
+          ) : (
+            <button className="text-xs underline text-muted" onClick={() => setPickDay(true)}>Ver ou corrigir outro dia</button>
+          )}
+          {viewing !== today && <button className="text-xs underline text-muted" onClick={() => { setDate(''); setPickDay(false); }}>Voltar para hoje</button>}
         </div>
 
         {s.scheduled > 0 && (
@@ -120,7 +121,7 @@ function MedsTab() {
             <div className="h-2.5 overflow-hidden rounded-full bg-panel2" role="progressbar" aria-valuenow={Math.round(pct * 100)} aria-valuemin={0} aria-valuemax={100} aria-label="Doses tomadas">
               <div className="h-full rounded-full bg-ok transition-[width] duration-500" style={{ width: `${pct * 100}%` }} />
             </div>
-            {s.late > 0 && viewing === today && <p className="mt-2 text-xs text-danger">{s.late} {s.late === 1 ? 'dose atrasada' : 'doses atrasadas'}. Se já tomou, marque agora; se não, confira a orientação do seu médico antes de tomar fora do horário.</p>}
+            {s.late > 0 && viewing === today && <p className="mt-2 text-xs text-danger">{s.late} {s.late === 1 ? 'dose atrasada' : 'doses atrasadas'}. Se não tomou, confira a orientação do seu médico antes de tomar fora do horário.</p>}
           </div>
         )}
 
@@ -134,10 +135,10 @@ function MedsTab() {
         )}
       </Section>
 
-      <Section title="Meus medicamentos e vitaminas" subtitle={`${list.data.meds.length} de ${list.data.max} cadastrados`}>
+      <Section title="Meus medicamentos e vitaminas">
         {hasMeds && (
-          <ul className="mb-3 space-y-2">
-            {list.data.meds.map((m) => <MedCard key={m.id} med={m} rate={rates.get(m.id)} onEdit={() => setForm({ med: m })} />)}
+          <ul className="mb-3 space-y-1.5">
+            {list.data.meds.map((m) => <MedCard key={m.id} med={m} onEdit={() => setForm({ med: m })} />)}
           </ul>
         )}
         <button className={btnGhost} onClick={() => setForm({})} disabled={list.data.meds.length >= list.data.max}>
@@ -146,30 +147,26 @@ function MedsTab() {
       </Section>
 
       {hist.data && hist.data.summary.scheduled > 0 && (
-        <Section title="Adesão nos últimos 30 dias" subtitle="Doses tomadas em relação às previstas.">
-          <div className="grid gap-3 sm:grid-cols-3">
-            <StatCard value={pctText(hist.data.summary.rate)} label="de adesão" hint={`${hist.data.summary.taken} de ${hist.data.summary.scheduled} doses`} />
-            <StatCard value={hist.data.streak.current} label="dias seguidos com tudo tomado" hint={`recorde: ${hist.data.streak.best}`} />
-            <StatCard value={hist.data.days.filter((d) => d.scheduled > 0 && d.taken === d.scheduled).length} label="dias completos" hint={`de ${hist.data.days.filter((d) => d.scheduled > 0).length} com doses`} />
-          </div>
-          <Card className="mt-3" title="Dia a dia">
-            <div className="flex flex-wrap gap-1" role="img" aria-label="Adesão dia a dia nos últimos 30 dias">
-              {hist.data.days.map((d) => {
+        <details className="mb-6 rounded-2xl border border-line bg-panel px-4 py-3">
+          <summary className="cursor-pointer text-sm font-semibold">
+            Adesão nos últimos 30 dias: {pctText(hist.data.summary.rate)} <span className="font-normal text-muted">({hist.data.summary.taken} de {hist.data.summary.scheduled} doses)</span>
+          </summary>
+          <div className="mt-4">
+            <HeatGrid
+              label="Adesão dia a dia nos últimos 30 dias, do mais antigo (esquerda) ao mais recente (direita)"
+              cells={[...hist.data.days].sort((a, b) => a.day.localeCompare(b.day)).map((d) => {
                 const r = d.scheduled ? d.taken / d.scheduled : null;
-                const cls = r === null ? 'bg-panel2' : r === 1 ? 'bg-ok' : r >= 0.5 ? 'bg-gold' : r > 0 ? 'bg-orange' : 'bg-danger/70';
-                return <span key={d.day} className={`h-5 w-5 rounded ${cls}`} title={`${shortDate(d.day)}: ${d.scheduled ? `${d.taken}/${d.scheduled} doses` : 'sem doses previstas'}`} />;
+                return { day: d.day, color: r === null ? null : r === 1 ? '#6ee7b7' : r >= 0.5 ? '#ffc247' : r > 0 ? '#fb923c' : '#ff7391', title: `${shortDate(d.day)}: ${d.scheduled ? `${d.taken}/${d.scheduled} doses` : 'sem doses previstas'}` };
               })}
-            </div>
-            <p className="mt-2 text-xs text-dim">Verde: tudo tomado · dourado: metade ou mais · vermelho: quase nada · cinza: sem doses previstas.</p>
-          </Card>
-          {hist.data.perMed.length > 1 && (
-            <Card className="mt-3" title="Por medicamento">
-              <ul className="space-y-3">
+            />
+            <p className="mt-2 text-xs text-dim">Cada quadrado é um dia, do mais antigo (esquerda) ao mais recente (direita). Verde: tudo tomado · dourado: metade ou mais · laranja: menos da metade · vermelho: nada · tracejado: sem doses previstas. Dias seguidos com tudo tomado: {hist.data.streak.current} (recorde {hist.data.streak.best}).</p>
+            {hist.data.perMed.length > 1 && (
+              <ul className="mt-4 space-y-3">
                 {hist.data.perMed.map((m) => <ProgressRow key={m.medId} label={m.name} value={m.taken} max={m.scheduled} color={colorOf(m.color)} right={`${m.taken}/${m.scheduled} · ${pctText(m.rate)}`} />)}
               </ul>
-            </Card>
-          )}
-        </Section>
+            )}
+          </div>
+        </details>
       )}
 
       {form && <MedForm med={form.med} today={today} onClose={() => setForm(null)} />}

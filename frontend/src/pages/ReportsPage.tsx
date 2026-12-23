@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useOverview, useReport, useScorecard } from '../api/hooks';
 import type { DayPoint, RangeSummary, ReportPeriod, ReportQuery } from '../api/types';
 import { Icon } from '../components/Icon';
-import { BarChart, Card, DeltaBadge, HeatCalendar, ProgressRow, Section, StatCard } from '../components/ReportParts';
+import { BarChart, Card, DeltaBadge, HabitHeat, HeatCalendar, HeatLegend, ProgressRow, Section, StatCard } from '../components/ReportParts';
 import { Spinner } from '../components/ui';
 import { addDays, formatDuration, pct, shortDate } from '../lib/format';
 import { KINDS, playerStats } from '../lib/goals';
@@ -17,6 +17,9 @@ const PERIODS: { key: ReportPeriod; label: string }[] = [
   { key: 'custom', label: 'Livre' },
 ];
 const MAX_DAYS = 366;
+/** passos "redondos" do eixo: minutos (15, 30, 1h…) e mililitros */
+const MIN_STEPS = [5, 10, 15, 30, 60, 120, 180, 240, 360, 480, 720, 1440];
+const ML_STEPS = [100, 250, 500, 1000, 2000, 4000];
 const LIST_NAMES: Record<string, string> = { work: 'Trabalho', personal: 'Pessoal', home: 'Casa' };
 
 type Metric = 'rate' | 'time' | 'water' | 'sleep' | 'todos';
@@ -60,14 +63,19 @@ function ScoreBox({ title, sub, s }: { title: string; sub: string; s: RangeSumma
 
 function WeekdayBars({ items }: { items: { weekday: number; seconds: number }[] }) {
   const max = Math.max(1, ...items.map((i) => i.seconds));
+  const best = items.some((i) => i.seconds > 0) ? items.reduce((b, i) => (i.seconds > b.seconds ? i : b)).weekday : null;
   return (
-    <div className="flex h-36 items-end gap-2" role="img" aria-label={items.map((i) => `${WEEKDAY_SHORT[i.weekday]}: ${formatDuration(i.seconds)}`).join('; ')}>
-      {items.map((i) => (
-        <div key={i.weekday} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1" title={`${WEEKDAY_SHORT[i.weekday]}: ${formatDuration(i.seconds)}`}>
-          <div className="w-full rounded-t bg-gold/80" style={{ height: `${(i.seconds / max) * 100}%`, minHeight: i.seconds ? 3 : 0 }} />
-          <span className="text-[11px] text-dim">{WEEKDAY_SHORT[i.weekday]}</span>
-        </div>
-      ))}
+    <div>
+      <div className="flex h-40 items-end gap-2" role="img" aria-label={items.map((i) => `${WEEKDAY_SHORT[i.weekday]}: ${formatDuration(i.seconds)}`).join('; ')}>
+        {items.map((i) => (
+          <div key={i.weekday} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1" title={`${WEEKDAY_SHORT[i.weekday]}: ${formatDuration(i.seconds)}`}>
+            <span className={`font-mono text-[10px] ${i.weekday === best ? 'font-bold text-gold' : 'text-dim'}`}>{i.seconds ? formatDuration(i.seconds) : ''}</span>
+            <div className={`w-full rounded-t ${i.weekday === best ? 'bg-gold' : 'bg-gold/45'}`} style={{ height: `${(i.seconds / max) * 82}%`, minHeight: i.seconds ? 3 : 0 }} />
+            <span className={`text-[11px] ${i.weekday === best ? 'font-semibold text-ink' : 'text-dim'}`}>{WEEKDAY_SHORT[i.weekday]}</span>
+          </div>
+        ))}
+      </div>
+      {best !== null && <p className="mt-2 text-xs text-muted">Seu dia mais forte: <strong className="text-ink">{WEEKDAY_SHORT[best]}</strong>.</p>}
     </div>
   );
 }
@@ -123,11 +131,11 @@ export function ReportsPage() {
   const habitById = new Map((data?.habits ?? []).map((h) => [h.id, h]));
   const areaById = new Map((data?.areas ?? []).map((a) => [a.id, a]));
 
-  const chart: Record<Metric, { value: (p: DayPoint) => number | null; color: string; format: (n: number) => string; goal?: number; agg: 'sum' | 'avg'; max?: number; title: string }> = {
+  const chart: Record<Metric, { value: (p: DayPoint) => number | null; color: string; format: (n: number) => string; goal?: number; agg: 'sum' | 'avg'; max?: number; steps?: number[]; title: string }> = {
     rate: { value: (p) => (p.scheduled ? (p.completed / p.scheduled) * 100 : null), color: '#6EE7B7', format: (n) => `${Math.round(n)}%`, agg: 'avg', max: 100, title: 'Hábitos concluídos por dia (% dos agendados)' },
-    time: { value: (p) => p.seconds / 60, color: '#F2B84B', format: (n) => formatMinutes(n), agg: 'sum', title: 'Tempo investido por dia' },
-    water: { value: (p) => p.waterMl, color: '#60A5FA', format: (n) => formatMl(n), goal: s?.water.goalMl, agg: 'avg', title: 'Água por dia' },
-    sleep: { value: (p) => p.sleepMinutes, color: '#A78BFA', format: (n) => formatMinutes(n), goal: s?.sleep.goalMinutes, agg: 'avg', title: 'Horas de sono por noite' },
+    time: { value: (p) => p.seconds / 60, color: '#F2B84B', format: (n) => formatMinutes(n), agg: 'sum', steps: MIN_STEPS, title: 'Tempo investido por dia' },
+    water: { value: (p) => p.waterMl, color: '#60A5FA', format: (n) => formatMl(n), goal: s?.water.goalMl, agg: 'avg', steps: ML_STEPS, title: 'Água por dia' },
+    sleep: { value: (p) => p.sleepMinutes, color: '#A78BFA', format: (n) => formatMinutes(n), goal: s?.sleep.goalMinutes, agg: 'avg', steps: MIN_STEPS, title: 'Horas de sono por noite' },
     todos: { value: (p) => p.todosDone, color: '#FB923C', format: (n) => String(Math.round(n * 10) / 10), agg: 'sum', title: 'Afazeres concluídos por dia' },
   };
   const c = chart[metric];
@@ -232,7 +240,7 @@ export function ReportsPage() {
                     ))}
                   </div>
                   <h3 className="mb-2 text-xs text-muted">{c.title}</h3>
-                  <BarChart days={ov.days} value={c.value} color={c.color} format={c.format} goal={c.goal} agg={c.agg} max={c.max} label={c.title} />
+                  <BarChart days={ov.days} value={c.value} color={c.color} format={c.format} goal={c.goal} agg={c.agg} max={c.max} steps={c.steps} label={c.title} />
                 </Card>
                 {ov.days.length > 14 && (
                   <Card title="Constância dia a dia" className="mt-4">
@@ -302,6 +310,24 @@ export function ReportsPage() {
                   </div>
                 )}
 
+                {data.habits.length > 0 && (
+                  <Card title="Constância de cada hábito" className="mb-4">
+                    <p className="mb-3 text-xs text-muted">Cada quadrado é um dia, da esquerda (mais antigo) para a direita (mais recente): na cor do hábito quando concluído, com contorno vermelho quando perdido e tracejado nos dias sem agenda.</p>
+                    <ul className="space-y-5">
+                      {data.habits.map((h) => (
+                        <li key={h.id}>
+                          <div className="mb-1.5 flex flex-wrap items-baseline justify-between gap-2 text-sm">
+                            <span><Icon name={h.icon} size={15} className="mr-2 inline align-text-bottom" />{h.name}</span>
+                            <span className="font-mono text-xs text-muted">{h.completedDays}/{h.scheduledDays} dias · {pct(h.completionRate)} · sequência {h.currentStreak}d</span>
+                          </div>
+                          <HabitHeat calendar={h.calendar} from={data.from} color={COLORS[h.color]} name={h.name} size={data.habits.length > 4 || data.to > data.from && daysBetween(data.from, data.to) > 100 ? 11 : 14} />
+                        </li>
+                      ))}
+                    </ul>
+                    <HeatLegend scale={false} extra={<><span className="ml-3 inline-flex items-center gap-1"><span className="h-3 w-3 rounded-[3px] bg-ok" /> concluído (cor do hábito)</span><span className="ml-3 inline-flex items-center gap-1"><span className="h-3 w-3 rounded-[3px]" style={{ background: '#2b1530', border: '2px solid #ff7391' }} /> perdido</span></>} />
+                  </Card>
+                )}
+
                 <div className="grid gap-4 md:grid-cols-2">
                   {([['Mais consistentes', data.mostConsistent], ['Menos executados', data.leastExecuted]] as const).map(([title, ids]) => (
                     <Card key={title} title={title}>
@@ -356,7 +382,7 @@ export function ReportsPage() {
                   <Card title="Sono">
                     {s.sleep.nights === 0 ? <p className="text-sm text-dim">Sem noites registradas neste período.</p> : (
                       <>
-                        <BarChart days={ov.days} value={chart.sleep.value} color={chart.sleep.color} format={chart.sleep.format} goal={s.sleep.goalMinutes} agg="avg" label="Sono por noite" />
+                        <BarChart days={ov.days} value={chart.sleep.value} color={chart.sleep.color} format={chart.sleep.format} goal={s.sleep.goalMinutes} agg="avg" steps={MIN_STEPS} label="Sono por noite" />
                         <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
                           {([
                             ['Média', formatMinutes(s.sleep.avgMinutes)],
@@ -372,7 +398,7 @@ export function ReportsPage() {
                     )}
                   </Card>
                   <Card title="Água">
-                    <BarChart days={ov.days} value={chart.water.value} color={chart.water.color} format={chart.water.format} goal={s.water.goalMl} agg="avg" label="Água por dia" />
+                    <BarChart days={ov.days} value={chart.water.value} color={chart.water.color} format={chart.water.format} goal={s.water.goalMl} agg="avg" steps={ML_STEPS} label="Água por dia" />
                     <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
                       {([
                         ['Média por dia', formatMl(s.water.avgMl)],

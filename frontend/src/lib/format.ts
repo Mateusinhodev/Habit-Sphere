@@ -33,3 +33,14 @@ export function longDate(day: string): string {
 }
 
 export const pct = (n: number | null) => (n === null ? '—' : `${Math.round(n * 100)}%`);
+
+/** Minutos de cada vez: a meta diária é (minutos por vez × vezes ao dia). */
+export const perTimeMinutes = (totalMinutes: number, timesPerDay: number) => Math.max(1, Math.round(totalMinutes / Math.max(1, timesPerDay)));
+
+/** Hábitos em ordem de horário: pelo primeiro horário do dia; sem horário vão para o fim. */
+export function byTime<T extends { name: string; times: string[] }>(list: T[]): T[] {
+  return [...list].sort((a, b) => (a.times[0] ?? '99:99').localeCompare(b.times[0] ?? '99:99') || a.name.localeCompare(b.name, 'pt-BR'));
+}
+
+/** Ano da frase "Busque o seu auge em ...": o ano corrente, mas a partir de 1º de dezembro já convida para o próximo. */
+export const peakYear = (d: Date = new Date()): number => d.getFullYear() + (d.getMonth() === 11 ? 1 : 0);

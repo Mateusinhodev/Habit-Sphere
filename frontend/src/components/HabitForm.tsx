@@ -2,6 +2,7 @@ import { FormEvent, useState } from 'react';
 import { ApiError } from '../api/client';
 import { useAreas, useDeleteHabit, useSaveHabit } from '../api/hooks';
 import type { Habit, HabitInput } from '../api/types';
+import { perTimeMinutes } from '../lib/format';
 import { WEEKDAY_ORDER, WEEKDAY_SHORT } from '../lib/palette';
 import { btnGhost, btnPrimary, ConfirmDelete, ErrorNote, Field, IconPicker, inputCls, Modal } from './ui';
 import { AreaSelect } from './AreaSelect';
@@ -22,7 +23,8 @@ export function HabitForm({ habit, onClose, onManageAreas }: { habit?: Pick<Habi
   const [name, setName] = useState(habit?.name ?? '');
   const [areaId, setAreaId] = useState<number | null>(habit?.areaId ?? null);
   const [icon, setIcon] = useState(habit?.icon ?? 'book');
-  const [minMinutes, setMinMinutes] = useState(habit?.minMinutes ?? 30);
+  // o tempo mínimo vale por vez; a meta do dia é (minutos por vez × vezes ao dia)
+  const [perTime, setPerTime] = useState(habit ? perTimeMinutes(habit.minMinutes, habit.times?.length ?? 1) : 30);
   const [weekdays, setWeekdays] = useState<number[]>(habit?.weekdays ?? [1, 2, 3, 4, 5]);
   // novo hábito começa com 1 vez ao dia às 08:00; hábitos antigos começam sem horário
   const [times, setTimes] = useState<string[]>(habit ? habit.times ?? [] : ['08:00']);
@@ -47,10 +49,13 @@ export function HabitForm({ habit, onClose, onManageAreas }: { habit?: Pick<Habi
     if (chosenArea === null) return setError('Escolha a área da vida deste hábito.');
     if (times.some((t) => !/^([01]\d|2[0-3]):[0-5]\d$/.test(t))) return setError('Preencha todos os horários.');
     if (new Set(times).size !== times.length) return setError('Os horários do dia não podem se repetir.');
+    const perDay = perTime * Math.max(1, times.length);
+    if (!Number.isInteger(perTime) || perTime < 1) return setError('Informe os minutos de cada vez.');
+    if (perDay > 720) return setError('A meta do dia não pode passar de 12 horas (minutos por vez × vezes ao dia).');
     try {
       await save.mutateAsync({
         id: habit?.id,
-        input: { name: name.trim(), areaId: chosenArea, icon, minMinutes, weekdays: [...weekdays].sort(), times: [...times].sort() },
+        input: { name: name.trim(), areaId: chosenArea, icon, minMinutes: perDay, weekdays: [...weekdays].sort(), times: [...times].sort() },
       });
       onClose();
     } catch (err) {
@@ -69,14 +74,14 @@ export function HabitForm({ habit, onClose, onManageAreas }: { habit?: Pick<Habi
           <AreaSelect areas={areas} value={chosenArea} onChange={setAreaId} onManage={onManageAreas} />
         </Field>
 
-        <Field label="Duração diária mínima" hint="O hábito conta como concluído quando o tempo do dia atinge esse valor.">
+        <Field label={times.length > 1 ? 'Duração mínima de cada vez' : 'Duração mínima'} hint={times.length > 1 ? `Meta do dia: ${times.length} × ${perTime} min = ${times.length * perTime} min. O hábito conclui quando o tempo do dia atinge a meta.` : 'O hábito conta como concluído quando o tempo do dia atinge esse valor.'}>
           <div className="flex flex-wrap items-center gap-2">
             {PRESETS.map((m) => (
-              <button type="button" key={m} onClick={() => setMinMinutes(m)} aria-pressed={minMinutes === m} className={`rounded-lg border px-3 py-2 text-sm ${minMinutes === m ? 'border-gold bg-gold/15 text-gold' : 'border-line bg-panel2 text-muted'}`}>
+              <button type="button" key={m} onClick={() => setPerTime(m)} aria-pressed={perTime === m} className={`rounded-lg border px-3 py-2 text-sm ${perTime === m ? 'border-gold bg-gold/15 text-gold' : 'border-line bg-panel2 text-muted'}`}>
                 {m >= 60 ? `${m / 60}h` : `${m}min`}
               </button>
             ))}
-            <input type="number" min={1} max={720} value={minMinutes} onChange={(e) => setMinMinutes(Number(e.target.value))} className={`${inputCls} !w-24`} aria-label="Minutos" />
+            <input type="number" min={1} max={720} value={perTime} onChange={(e) => setPerTime(Number(e.target.value))} className={`${inputCls} !w-24`} aria-label="Minutos" />
             <span className="text-sm text-muted">min</span>
           </div>
         </Field>
@@ -119,8 +124,8 @@ export function HabitForm({ habit, onClose, onManageAreas }: { habit?: Pick<Habi
             {times.length === 0
               ? 'Sem horário, o hábito não gera lembretes.'
               : times.length === 1
-                ? `Você será lembrado no horário escolhido, enquanto a meta de ${minMinutes} min do dia não for cumprida.`
-                : `A meta de ${minMinutes} min do dia vale no total: cerca de ${Math.max(1, Math.round(minMinutes / times.length))} min por vez. Cada horário gera um lembrete se você ainda não tiver praticado essa vez.`}
+                ? `Você será lembrado no horário escolhido, enquanto a meta de ${perTime} min do dia não for cumprida.`
+                : `Cada vez tem ${perTime} min, então a meta do dia é ${times.length * perTime} min (ex.: ${times.slice(0, 2).sort().join(' e ')}). Cada horário gera um lembrete se você ainda não tiver praticado essa vez.`}
           </p>
         </fieldset>
 
