@@ -1,10 +1,15 @@
-export type ColorKey = 'coral' | 'teal' | 'violet' | 'sky' | 'pink' | 'mint' | 'gold' | 'orange';
+export type NamedColor = 'coral' | 'teal' | 'violet' | 'sky' | 'pink' | 'mint' | 'gold' | 'orange';
+/** Nome da paleta clássica ou qualquer cor hexadecimal (#rrggbb) escolhida pelo usuário. */
+export type ColorKey = NamedColor | `#${string}`;
 
 export interface User {
   id: number;
   name: string;
   email: string;
   timezone: string;
+  avatarColor: ColorKey | null;
+  avatarIcon: string | null;
+  avatarChar: string | null;
 }
 
 /** Alvo de um cronômetro ou registro manual: um hábito (com meta) ou uma atividade avulsa. */
@@ -73,6 +78,10 @@ export interface DashboardHabit {
   progress: number;
   status: HabitStatus;
   running: boolean;
+  /** segundos da sessão em andamento (0 se parado) */
+  sessionSeconds: number;
+  /** últimos 14 dias (o último é hoje), um caractere por dia: d, m, o, p */
+  recent: string;
   streak: number;
 }
 
@@ -141,6 +150,8 @@ export interface ReportHabit {
   completionRate: number | null;
   currentStreak: number;
   bestStreak: number;
+  /** um caractere por dia do período: d concluído, m perdido, o sem agenda, p hoje pendente, f futuro */
+  calendar: string;
 }
 
 export interface ReportArea {
@@ -431,7 +442,7 @@ export interface Med {
   stock: number | null;
   notes: string | null;
   icon: string;
-  color: string;
+  color: ColorKey;
   active: boolean;
   ended: boolean;
   /** dias que o estoque ainda dura (null = sem controle ou dura até o fim do tratamento) */
@@ -455,7 +466,7 @@ export interface MedInput {
   stock: number | null;
   notes: string | null;
   icon: string;
-  color: string;
+  color: ColorKey;
 }
 
 export interface DoseItem {
@@ -464,7 +475,7 @@ export interface DoseItem {
   kind: MedKind;
   dose: string | null;
   icon: string;
-  color: string;
+  color: ColorKey;
   notes: string | null;
   slot: number;
   time: string;
@@ -486,7 +497,7 @@ export interface MedHistory {
   to: string;
   today: string;
   days: { day: string; scheduled: number; taken: number; skipped: number }[];
-  perMed: { medId: number; name: string; icon: string; color: string; scheduled: number; taken: number; rate: number | null }[];
+  perMed: { medId: number; name: string; icon: string; color: ColorKey; scheduled: number; taken: number; rate: number | null }[];
   summary: { scheduled: number; taken: number; rate: number | null };
   streak: { best: number; current: number };
 }

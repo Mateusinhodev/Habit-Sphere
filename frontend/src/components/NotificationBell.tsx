@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useDashboard, useMedDay, useTodos } from '../api/hooks';
-import { pendingDoses } from '../lib/health';
-import { notifyOnce, type Notice } from '../lib/browserNotify';
-import { dueHabitSlots, nowHHMM } from '../lib/habitAlerts';
-import { alertText, collectAlerts, type Alert } from '../lib/todos';
+import { useDashboard, useMedDay, useTodos, useWater } from '../api/hooks';
+import { notifyOnce } from '../lib/browserNotify';
+import { nowHHMM } from '../lib/habitAlerts';
+import { buildReminders, LATE_AFTER, minutesLate, spanText } from '../lib/reminders';
+import { useNotifyPrefs } from '../store/notifyPrefs';
+import { alertText, type Alert } from '../lib/todos';
 import { useAuth } from '../store/auth';
 import { Icon } from './Icon';
 
@@ -18,34 +19,31 @@ export function NotificationBell() {
   const { data: meds } = useMedDay();
   const tz = useAuth((s) => s.user?.timezone) ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
   const [open, setOpen] = useState(false);
-  const [tick, setTick] = useState(0); // reavalia os horários dos hábitos a cada 30 s
+  const { data: water } = useWater();
+  const [now, setNow] = useState(() => nowHHMM(tz)); // reavalia os avisos a cada 30 s
+  const prefs = useNotifyPrefs((st) => st.prefs);
   const [perm, setPerm] = useState<NotificationPermission | 'unsupported'>(supported ? Notification.permission : 'unsupported');
   const box = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const id = setInterval(() => setTick((t) => t + 1), 30_000);
+    const id = setInterval(() => setNow(nowHHMM(tz)), 30_000);
     return () => clearInterval(id);
-  }, []);
+  }, [tz]);
 
-  const alerts = useMemo(() => collectAlerts(todos), [todos]);
-  const habitDue = useMemo(() => (dash ? dueHabitSlots(dash.habits, nowHHMM(tz)) : []), [dash, tz, tick]);
-  const doseDue = useMemo(() => pendingDoses(meds?.doses), [meds]);
-  const badge = alerts.filter((a) => a.state !== 'tomorrow').length + habitDue.length + doseDue.length;
+  const rem = useMemo(
+    () => buildReminders({ habits: dash?.habits, doses: meds?.doses, todos, water, now, tz, prefs }),
+    [dash, meds, todos, water, now, tz, prefs],
+  );
+  const alerts = rem.tasks;
+  const habitDue = rem.habits;
+  const doseDue = rem.doses;
+  const badge = alerts.filter((a) => a.state !== 'tomorrow').length + habitDue.length + doseDue.length + (rem.water ? 1 : 0);
 
   // avisos do navegador: valem enquanto o Habit Sphere estiver aberto (dados atualizados a cada minuto)
   useEffect(() => {
-    const notices: Notice[] = [
-      ...habitDue.map((h) => ({
-        key: `h|${h.habit.id}|${h.slot}`,
-        title: h.habit.name,
-        body: `Hora do hábito (${h.time}) · meta de ${h.habit.minMinutes} min${h.habit.times.length > 1 ? ` · vez ${h.slot} de ${h.habit.times.length}` : ''}`,
-      })),
-      ...doseDue.map((d) => ({ key: `m|${d.medId}|${d.slot}|${d.state}`, title: d.name, body: `${d.state === 'late' ? 'Dose atrasada' : 'Hora do remédio'} (${d.time})${d.dose ? ` · ${d.dose}` : ''}` })),
-      ...alerts.map((a) => ({ key: `t|${a.item.id}|${a.state}`, title: a.item.title, body: `${alertText(a)} · ${a.list.kind === 'work' && a.item.tag ? a.item.tag : a.list.name}` })),
-    ];
     const date = dash?.date ?? todos?.date;
-    if (date) notifyOnce(date, notices);
-  }, [habitDue, doseDue, alerts, dash?.date, todos?.date, perm]);
+    if (date) notifyOnce(date, rem.notices);
+  }, [rem, dash?.date, todos?.date, perm]);
 
   useEffect(() => {
     if (!open) return;
@@ -58,7 +56,7 @@ export function NotificationBell() {
 
   const enable = () => Notification.requestPermission().then(setPerm);
   const groups = (['late', 'today', 'tomorrow'] as const).map((s) => [s, alerts.filter((a) => a.state === s)] as [Alert['state'], Alert[]]);
-  const empty = alerts.length === 0 && habitDue.length === 0 && doseDue.length === 0;
+  const empty = alerts.length === 0 && habitDue.length === 0 && doseDue.length === 0 && !rem.water;
 
   return (
     <div className="relative" ref={box}>
@@ -93,7 +91,7 @@ export function NotificationBell() {
                           {d.name}
                         </div>
                         <div className="font-mono text-xs text-muted">
-                          {d.state === 'late' ? 'Atrasada · era às' : 'Hora da dose ·'} {d.time}
+                          {d.state === 'late' ? `Atrasada há ${spanText(minutesLate(d.time, now))} · era às` : 'Hora da dose ·'} {d.time}
                           {d.dose ? ` · ${d.dose}` : ''}
                         </div>
                       </li>
@@ -102,9 +100,19 @@ export function NotificationBell() {
                   <Link to="/#saude" onClick={() => setOpen(false)} className="mt-1 inline-block text-xs underline">Marcar em Saúde e foco</Link>
                 </section>
               )}
+              {rem.water && (
+                <section>
+                  <h3 className="mb-1 text-xs font-semibold text-gold">Água</h3>
+                  <div className="rounded-lg bg-panel2 px-3 py-2 text-sm">
+                    <div><Icon name="water" size={14} className="mr-1.5 inline align-text-bottom" />Hora de beber água</div>
+                    <div className="font-mono text-xs text-muted">{rem.water.totalMl} de {rem.water.goalMl} ml · último registro há {spanText(rem.water.sinceMin)}</div>
+                  </div>
+                  <Link to="/rotina#agua" onClick={() => setOpen(false)} className="mt-1 inline-block text-xs underline">Registrar água</Link>
+                </section>
+              )}
               {habitDue.length > 0 && (
                 <section>
-                  <h3 className="mb-1 text-xs font-semibold text-gold">Hábitos na hora ({habitDue.length})</h3>
+                  <h3 className="mb-1 text-xs font-semibold text-gold">Hábitos na hora ou atrasados ({habitDue.length})</h3>
                   <ul className="space-y-1">
                     {habitDue.map((h) => (
                       <li key={h.habit.id} className="rounded-lg bg-panel2 px-3 py-2 text-sm">
@@ -113,7 +121,7 @@ export function NotificationBell() {
                           {h.habit.name}
                         </div>
                         <div className="font-mono text-xs text-muted">
-                          Previsto às {h.time} · {h.habit.timesDone}/{h.habit.times.length} {h.habit.times.length === 1 ? 'vez' : 'vezes'} hoje
+                          {minutesLate(h.time, now) >= LATE_AFTER ? <span className="text-danger">Atrasado há {spanText(minutesLate(h.time, now))} · </span> : null}Previsto às {h.time} · {h.habit.timesDone}/{h.habit.times.length} {h.habit.times.length === 1 ? 'vez' : 'vezes'} hoje
                         </div>
                       </li>
                     ))}
@@ -147,7 +155,7 @@ export function NotificationBell() {
             {perm === 'granted' && <p>Avisos do navegador ativados. Eles aparecem enquanto o Habit Sphere estiver aberto em alguma aba.</p>}
             {perm === 'denied' && <p>Os avisos estão bloqueados neste navegador. Libere nas permissões do site para recebê-los.</p>}
             {perm === 'unsupported' && <p>Este navegador não oferece avisos do sistema. Os lembretes aparecem aqui no sino.</p>}
-            <Link to="/" onClick={() => setOpen(false)} className="mt-2 inline-block underline">Ir para o Painel</Link>
+            <Link to="/configuracoes#avisos" onClick={() => setOpen(false)} className="mt-2 inline-block underline">Escolher o que avisar</Link>
           </div>
         </div>
       )}

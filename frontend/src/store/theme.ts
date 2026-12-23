@@ -21,10 +21,24 @@ export function applyTheme(t: Theme) {
 interface ThemeState {
   theme: Theme;
   toggle: () => void;
+  setTheme: (t: Theme) => void;
+}
+
+function store(t: Theme) {
+  try {
+    localStorage.setItem(KEY, t);
+  } catch {
+    /* ignora */
+  }
 }
 
 export const useTheme = create<ThemeState>((set, get) => ({
   theme: saved(),
+  setTheme: (t) => {
+    store(t);
+    applyTheme(t);
+    set({ theme: t });
+  },
   toggle: () => {
     const next: Theme = get().theme === 'dark' ? 'light' : 'dark';
     try {

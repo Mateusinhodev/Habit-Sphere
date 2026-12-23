@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useAuth } from '../store/auth';
 import { useToasts } from '../store/toast';
 import { api, ApiError } from './client';
 import type {
@@ -32,6 +33,8 @@ import type {
   SleepData,
   Settings,
   SettingsInput,
+  User,
+  ColorKey,
   Target,
   Todos,
   WaterData,
@@ -405,3 +408,57 @@ export function useDeleteScreen() {
     onError: useOnError(),
   });
 }
+
+// ---------- conta ----------
+export function useUpdateProfile() {
+  const qc = useQueryClient();
+  const push = useToasts((s) => s.push);
+  return useMutation({
+    mutationFn: (input: { name?: string; timezone?: string; avatarColor?: ColorKey | null; avatarIcon?: string | null; avatarChar?: string | null }) => api<{ token: string; user: User }>('/auth/me', { method: 'PATCH', body: input }),
+    onSuccess: (data) => {
+      useAuth.getState().setSession(data.token, data.user);
+      qc.invalidateQueries(); // o fuso muda o que é "hoje" em todas as telas
+      push('success', 'Perfil atualizado.');
+    },
+    onError: useOnError(),
+  });
+}
+
+export function useChangePassword() {
+  const push = useToasts((s) => s.push);
+  return useMutation({
+    mutationFn: (input: { currentPassword: string; newPassword: string }) => api<{ ok: true; token: string }>('/auth/password', { method: 'POST', body: input }),
+    onSuccess: (data) => {
+      const { user, setSession } = useAuth.getState();
+      if (user) setSession(data.token, user); // este aparelho continua conectado; os outros saem
+      push('success', 'Senha alterada. Os outros aparelhos foram desconectados.');
+    },
+  });
+}
+
+export function useChangeEmail() {
+  const push = useToasts((s) => s.push);
+  return useMutation({
+    mutationFn: (input: { email: string; password: string }) => api<{ user: User }>('/auth/email', { method: 'PATCH', body: input }),
+    onSuccess: (data) => {
+      const { token, setSession } = useAuth.getState();
+      if (token) setSession(token, data.user);
+      push('success', 'E-mail alterado.');
+    },
+  });
+}
+
+export function useLogoutAll() {
+  const push = useToasts((s) => s.push);
+  return useMutation({
+    mutationFn: () => api<{ token: string }>('/auth/logout-all', { method: 'POST', body: {} }),
+    onSuccess: (data) => {
+      const { user, setSession } = useAuth.getState();
+      if (user) setSession(data.token, user);
+      push('success', 'Todos os outros aparelhos foram desconectados.');
+    },
+    onError: useOnError(),
+  });
+}
+
+export const useDeleteAccount = () => useMutation({ mutationFn: (password: string) => api<null>('/auth/account', { method: 'DELETE', body: { password } }) });

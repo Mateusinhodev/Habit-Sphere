@@ -1,3 +1,4 @@
+import { PeakBanner } from '../components/PeakBanner';
 import { FormEvent, useState } from 'react';
 import { Navigate } from 'react-router-dom';
 import { api, ApiError } from '../api/client';
@@ -14,6 +15,8 @@ export function AuthPage() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [forgot, setForgot] = useState(false);
+  const [sent, setSent] = useState(false);
 
   if (token) return <Navigate to="/" replace />;
 
@@ -22,6 +25,11 @@ export function AuthPage() {
     setError('');
     setBusy(true);
     try {
+      if (forgot) {
+        await api('/auth/forgot', { method: 'POST', body: { email } });
+        setSent(true);
+        return;
+      }
       const body =
         mode === 'register'
           ? { name, email, password, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone }
@@ -36,7 +44,9 @@ export function AuthPage() {
   }
 
   return (
-    <div className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-6 py-12">
+    <>
+    <PeakBanner />
+    <div className="mx-auto flex min-h-[calc(100vh-2.5rem)] max-w-md flex-col justify-center px-6 py-12">
       <div className="mb-8 flex items-center gap-3">
         <LogoMark size={56} />
         <div>
@@ -45,6 +55,22 @@ export function AuthPage() {
         </div>
       </div>
 
+      {forgot ? (
+        <form onSubmit={submit} className="rounded-2xl border border-line bg-panel p-6">
+          <h2 className="mb-2 font-display text-lg font-semibold">Recuperar senha</h2>
+          {sent ? (
+            <p className="mb-4 text-sm text-muted">Se esse e-mail tiver uma conta, enviamos um link para criar uma nova senha. Ele vale por 1 hora. Confira também a caixa de spam.</p>
+          ) : (
+            <>
+              <p className="mb-4 text-sm text-muted">Informe o e-mail da sua conta e enviaremos um link para criar uma nova senha.</p>
+              {error && <ErrorNote>{error}</ErrorNote>}
+              <Field label="E-mail"><input type="email" className={inputCls} value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required /></Field>
+              <button className={`${btnPrimary} w-full`} disabled={busy}>{busy ? 'Enviando…' : 'Enviar link'}</button>
+            </>
+          )}
+          <button type="button" className="mt-4 text-sm underline" onClick={() => { setForgot(false); setSent(false); setError(''); }}>Voltar ao login</button>
+        </form>
+      ) : (
       <form onSubmit={submit} className="rounded-2xl border border-line bg-panel p-6">
         <div className="mb-5 flex gap-1 rounded-lg bg-panel2 p-1" role="tablist">
           {(['login', 'register'] as const).map((m) => (
@@ -68,7 +94,10 @@ export function AuthPage() {
         <button className={`${btnPrimary} w-full`} disabled={busy}>
           {busy ? 'Aguarde…' : mode === 'login' ? 'Entrar' : 'Criar conta'}
         </button>
+        {mode === 'login' && <button type="button" className="mt-3 w-full text-center text-sm text-muted underline hover:text-ink" onClick={() => { setForgot(true); setError(''); }}>Esqueci minha senha</button>}
       </form>
+      )}
     </div>
+    </>
   );
 }

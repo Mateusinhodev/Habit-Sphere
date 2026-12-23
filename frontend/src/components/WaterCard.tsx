@@ -1,4 +1,5 @@
-import { FormEvent, useState } from 'react';
+import { FormEvent, useEffect, useRef, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { useAddWater, useDeleteWater, useWater } from '../api/hooks';
 import { shortDate } from '../lib/format';
 import { WEEKDAY_SHORT } from '../lib/palette';
@@ -13,6 +14,11 @@ export function WaterCard() {
   const add = useAddWater();
   const del = useDeleteWater();
   const [custom, setCustom] = useState('');
+  const { hash } = useLocation();
+  const box = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (hash === '#agua') box.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [hash, data]);
 
   if (!data) return <section className="rounded-2xl border border-line bg-panel p-5 text-sm text-muted">Carregando água…</section>;
   const pct = Math.min(1, data.totalMl / data.goalMl);
@@ -26,7 +32,7 @@ export function WaterCard() {
   }
 
   return (
-    <section className="rounded-2xl border border-line bg-panel p-5" aria-label="Água">
+    <section ref={box} id="agua" className="scroll-mt-4 rounded-2xl border border-line bg-panel p-5" aria-label="Água">
       <div className="mb-3 flex items-baseline justify-between">
         <h2 className="font-display text-base font-semibold"><Icon name="water" size={18} className="mr-1.5 inline align-text-bottom text-[#2f7de1]" />Água hoje</h2>
         <span className="font-mono text-xs text-muted">meta {fmtMl(data.goalMl)}</span>
