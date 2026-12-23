@@ -1,0 +1,78 @@
+# Habit Sphere — PRODUÇÃO: MySQL + Redis + API + Web (Nginx) + Caddy (HTTPS automático)
+#   cp .env.example .env   # preencha DOMAIN, senhas, JWT_SECRET e SMTP_URL (veja DEPLOY.md)
+#   docker compose -f docker-compose.prod.yml up -d --build
+# Só o Caddy publica portas (80 e 443). Banco, Redis, API e Web ficam na rede interna.
+
+services:
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: habit_sphere
+      MYSQL_USER: habit
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?defina MYSQL_PASSWORD no .env}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?defina MYSQL_ROOT_PASSWORD no .env}
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no"] # só cache e rate limit: nada a persistir
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 3333
+      DATABASE_URL: mysql://habit:${MYSQL_PASSWORD}@mysql:3306/habit_sphere
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: ${JWT_SECRET:?defina JWT_SECRET no .env (openssl rand -hex 32)}
+      BCRYPT_COST: ${BCRYPT_COST:-12}
+      CORS_ORIGIN: "https://${DOMAIN:?defina DOMAIN no .env, ex. habit.seudominio.com}"
+      APP_URL: https://${DOMAIN}
+      SMTP_URL: ${SMTP_URL:-}
+      MAIL_FROM: ${MAIL_FROM:-Habit Sphere <no-reply@localhost>}
+      DB_ALLOW_PUBLIC_KEY_RETRIEVAL: "true" # rede interna do Docker
+    depends_on:
+      mysql: { condition: service_healthy }
+      redis: { condition: service_healthy }
+
+  web:
+    build: ./frontend
+    restart: unless-stopped
+    expose:
+      - "80"
+    depends_on:
+      - backend
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN:?defina DOMAIN no .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data     # certificados: não apague
+      - caddy_config:/config
+    depends_on:
+      - web
+
+volumes:
+  mysql_data:
+  caddy_data:
+  caddy_config:

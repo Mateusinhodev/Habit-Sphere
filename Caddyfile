@@ -1,0 +1,10 @@
+# Caddy: HTTPS automático (Let's Encrypt) na frente do nginx do app.
+# Requisitos: DNS de $DOMAIN apontando para o IP do servidor e portas 80/443 abertas.
+{$DOMAIN} {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+	reverse_proxy web:80
+}
