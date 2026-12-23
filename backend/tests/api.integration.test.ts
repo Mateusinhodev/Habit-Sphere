@@ -4,6 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 const enabled = process.env.RUN_INTEGRATION === '1';
+process.env.BCRYPT_COST ??= '4'; // hash barato só nos testes
 
 describe.skipIf(!enabled)('API (integração)', () => {
   let base = '';
@@ -17,10 +18,13 @@ describe.skipIf(!enabled)('API (integração)', () => {
   let tokenA = '';
   let tokenB = '';
 
-  const call = async (method: string, path: string, body?: unknown, token: string | null = tokenA) => {
+  // IP de origem fictício, novo a cada execução: os limites por IP (cadastro, login) não acumulam entre execuções
+  const rnd = () => Math.floor(Math.random() * 250) + 1;
+  const runIp = `10.${rnd()}.${rnd()}.${rnd()}`;
+  const call = async (method: string, path: string, body?: unknown, token: string | null = tokenA, ip = runIp) => {
     const res = await fetch(base + path, {
       method,
-      headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
+      headers: { 'content-type': 'application/json', 'x-forwarded-for': ip, ...(token ? { authorization: `Bearer ${token}` } : {}) },
       body: body ? JSON.stringify(body) : undefined,
     });
     const text = await res.text();
@@ -803,6 +807,13 @@ describe.skipIf(!enabled)('API (integração)', () => {
     await call('PUT', '/auth/photo', { photo: jpg }, tk);
     expect((await call('DELETE', '/auth/photo', undefined, tk)).body.user.avatarPhoto).toBeNull();
     expect((await call('PATCH', '/auth/me', { avatarColor: null, avatarIcon: null }, tk)).body.user.avatarIcon).toBeNull();
+    // limites de tentativas: cadastro e login por IP
+    const ipX = `10.${rnd()}.${rnd()}.${rnd()}`;
+    for (let i = 0; i < 10; i++) expect((await call('POST', '/auth/register', {}, null, ipX)).status).toBe(400); // inválido, mas conta na cota
+    expect((await call('POST', '/auth/register', {}, null, ipX)).status).toBe(429);
+    const ipY = `10.${rnd()}.${rnd()}.${rnd()}`;
+    for (let i = 0; i < 40; i++) await call('POST', '/auth/login', { email: `ninguem${i}@example.com`, password: 'qualquer-coisa' }, null, ipY);
+    expect((await call('POST', '/auth/login', { email: 'outro@example.com', password: 'qualquer-coisa' }, null, ipY)).status).toBe(429);
     // e-mail
     expect((await call('PATCH', '/auth/email', { email: emailA, password: 'senha-segura-123' }, tk)).body.error.code).toBe('EMAIL_TAKEN');
     expect((await call('PATCH', '/auth/email', { email: 'novo-' + email, password: 'errada-errada' }, tk)).body.error.code).toBe('WRONG_PASSWORD');

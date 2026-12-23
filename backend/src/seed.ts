@@ -7,6 +7,12 @@ import { createDefaultAreas } from './services/areas';
 import { createDefaultRewards } from './services/game';
 import { runMigrations } from './migrate';
 
+// O seed cria uma conta com senha conhecida: nunca deve rodar num servidor de produção.
+if (process.env.NODE_ENV === 'production' && process.env.ALLOW_SEED !== '1') {
+  console.error('O seed cria um usuário de demonstração com senha pública e não roda em produção (NODE_ENV=production).');
+  process.exit(1);
+}
+
 const TZ = 'America/Sao_Paulo';
 const EMAIL = 'demo@habitsphere.dev';
 

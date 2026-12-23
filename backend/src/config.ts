@@ -17,12 +17,17 @@ const schema = z.object({
   MAIL_FROM: z.string().default('Habit Sphere <no-reply@localhost>'),
   // endereço público do app, usado nos links dos e-mails
   APP_URL: z.string().optional(),
+  // custo do bcrypt (12 é o padrão; só os testes usam um valor baixo, para rodarem rápido)
+  BCRYPT_COST: z.coerce.number().int().min(4).max(15).default(12),
   DB_ALLOW_PUBLIC_KEY_RETRIEVAL: z.enum(['true', 'false']).default('false'),
 });
 
 export const config = schema.parse(process.env);
 export const appUrl = (config.APP_URL || config.CORS_ORIGIN.split(',')[0]).trim().replace(/\/$/, '');
 
-if (config.NODE_ENV === 'production' && config.JWT_SECRET === DEV_SECRET) {
-  throw new Error('Defina JWT_SECRET com um valor forte em produção.');
+if (config.NODE_ENV === 'production' && config.BCRYPT_COST < 10) {
+  throw new Error('BCRYPT_COST abaixo de 10 não é permitido em produção.');
+}
+if (config.NODE_ENV === 'production' && (config.JWT_SECRET === DEV_SECRET || config.JWT_SECRET.length < 32)) {
+  throw new Error('Defina JWT_SECRET com um valor forte em produção (mínimo de 32 caracteres). Gere com: openssl rand -hex 32');
 }

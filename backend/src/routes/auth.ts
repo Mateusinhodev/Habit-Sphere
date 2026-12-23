@@ -11,7 +11,7 @@ import { colorSchema, createDefaultAreas, iconSchema } from '../services/areas';
 import { sendMail } from '../services/mailer';
 import { createDefaultRewards } from '../services/game';
 import { forgetUser, rememberVersion, requireAuth, signToken, userOf } from '../middleware/auth';
-import { appUrl } from '../config';
+import { appUrl, config } from '../config';
 
 export const authRouter = Router();
 
@@ -48,6 +48,11 @@ const loadUser = async (id: number): Promise<UserRow> => {
   if (!u) throw new HttpError(401, 'INVALID_TOKEN', 'Sessão expirada. Entre novamente.');
   return u;
 };
+/** Custo do bcrypt. Contas antigas (custo menor) são atualizadas no próximo login. */
+const BCRYPT_COST = config.BCRYPT_COST;
+/** Hash de uma senha aleatória, comparado quando o e-mail não existe, para o login levar o mesmo tempo nos dois casos. */
+const DUMMY_HASH = bcrypt.hashSync(randomBytes(16).toString('hex'), BCRYPT_COST);
+
 const checkPassword = async (u: UserRow, password: string) => {
   if (!(await allow(`password:${u.id}`, 8, 15 * 60))) throw new HttpError(429, 'TOO_MANY_ATTEMPTS', 'Muitas tentativas. Aguarde alguns minutos.');
   if (!(await bcrypt.compare(password, u.password_hash))) throw new HttpError(400, 'WRONG_PASSWORD', 'A senha atual está incorreta.');
@@ -61,8 +66,9 @@ async function bumpVersion(u: UserRow): Promise<UserRow> {
 }
 
 authRouter.post('/register', async (req, res) => {
+  if (!(await allow(`register:${req.ip}`, 10, 60 * 60))) throw new HttpError(429, 'TOO_MANY_ATTEMPTS', 'Muitos cadastros deste endereço. Tente de novo mais tarde.');
   const body = registerSchema.parse(req.body);
-  const hash = await bcrypt.hash(body.password, 10);
+  const hash = await bcrypt.hash(body.password, BCRYPT_COST);
   try {
     const r = await exec('INSERT INTO users (name,email,password_hash,timezone) VALUES (?,?,?,?)', [
       body.name,
@@ -82,12 +88,16 @@ authRouter.post('/register', async (req, res) => {
 
 authRouter.post('/login', async (req, res) => {
   const body = loginSchema.parse(req.body);
-  if (!(await allow(`login:${req.ip}:${body.email}`, 10, 15 * 60))) {
+  // dois limites: por IP (barra quem testa muitos e-mails) e por IP + e-mail (barra quem insiste em uma conta)
+  if (!(await allow(`login-ip:${req.ip}`, 40, 15 * 60)) || !(await allow(`login:${req.ip}:${body.email}`, 10, 15 * 60))) {
     throw new HttpError(429, 'TOO_MANY_ATTEMPTS', 'Muitas tentativas. Aguarde alguns minutos.');
   }
   const [user] = await q<UserRow>(`SELECT ${COLS} FROM users WHERE email=?`, [body.email]);
-  const ok = user && (await bcrypt.compare(body.password, user.password_hash));
-  if (!ok) throw new HttpError(401, 'INVALID_CREDENTIALS', 'E-mail ou senha incorretos.');
+  const same = await bcrypt.compare(body.password, user?.password_hash ?? DUMMY_HASH); // sempre compara: o tempo não revela se o e-mail existe
+  if (!user || !same) throw new HttpError(401, 'INVALID_CREDENTIALS', 'E-mail ou senha incorretos.');
+  if (bcrypt.getRounds(user.password_hash) < BCRYPT_COST) {
+    await exec('UPDATE users SET password_hash=? WHERE id=?', [await bcrypt.hash(body.password, BCRYPT_COST), user.id]); // sobe o custo do hash
+  }
   res.json({ token: tokenFor(user), user: publicUser(user) });
 });
 
@@ -150,7 +160,7 @@ authRouter.post('/password', requireAuth, async (req, res) => {
   const user = await loadUser(userOf(req).id);
   await checkPassword(user, body.currentPassword);
   if (body.currentPassword === body.newPassword) throw new HttpError(400, 'SAME_PASSWORD', 'A nova senha precisa ser diferente da atual.');
-  await exec('UPDATE users SET password_hash=? WHERE id=?', [await bcrypt.hash(body.newPassword, 10), user.id]);
+  await exec('UPDATE users SET password_hash=? WHERE id=?', [await bcrypt.hash(body.newPassword, BCRYPT_COST), user.id]);
   const next = await bumpVersion(user);
   res.json({ ok: true, token: tokenFor(next) });
 });
@@ -211,13 +221,13 @@ const RESET_MINUTES = 60;
 /** Pede o link de redefinição. A resposta é sempre a mesma, exista ou não o e-mail. */
 authRouter.post('/forgot', async (req, res) => {
   const { email } = z.object({ email: z.string().trim().toLowerCase().email('e-mail inválido') }).parse(req.body);
-  if (!(await allow(`forgot:${req.ip}:${email}`, 3, 60 * 60))) throw new HttpError(429, 'TOO_MANY_ATTEMPTS', 'Muitos pedidos. Tente de novo mais tarde.');
+  if (!(await allow(`forgot-ip:${req.ip}`, 10, 60 * 60)) || !(await allow(`forgot:${req.ip}:${email}`, 3, 60 * 60))) throw new HttpError(429, 'TOO_MANY_ATTEMPTS', 'Muitos pedidos. Tente de novo mais tarde.');
   const [user] = await q<UserRow>(`SELECT ${COLS} FROM users WHERE email=?`, [email]);
   if (user) {
     const token = randomBytes(32).toString('hex');
     await exec('DELETE FROM password_resets WHERE user_id=?', [user.id]);
     await exec('INSERT INTO password_resets (user_id, token_hash, expires_at) VALUES (?, ?, DATE_ADD(UTC_TIMESTAMP(), INTERVAL ? MINUTE))', [user.id, sha(token), RESET_MINUTES]);
-    await sendMail({
+    void sendMail({ // sem await: a resposta demora o mesmo com e sem conta, e não revela se o e-mail existe
       to: user.email,
       subject: 'Redefinir sua senha do Habit Sphere',
       text: `Olá, ${user.name}!\n\nPara criar uma nova senha, abra o link abaixo (vale por ${RESET_MINUTES} minutos):\n${appUrl}/redefinir-senha?token=${token}\n\nSe não foi você, ignore este e-mail: nada muda na sua conta.`,
@@ -231,7 +241,7 @@ authRouter.post('/reset', async (req, res) => {
   if (!(await allow(`reset:${req.ip}`, 10, 60 * 60))) throw new HttpError(429, 'TOO_MANY_ATTEMPTS', 'Muitas tentativas. Tente de novo mais tarde.');
   const [row] = await q<{ id: number; user_id: number }>('SELECT id, user_id FROM password_resets WHERE token_hash=? AND expires_at > UTC_TIMESTAMP()', [sha(body.token)]);
   if (!row) throw new HttpError(400, 'INVALID_RESET', 'Este link expirou ou já foi usado. Peça um novo.');
-  await exec('UPDATE users SET password_hash=? WHERE id=?', [await bcrypt.hash(body.password, 10), row.user_id]);
+  await exec('UPDATE users SET password_hash=? WHERE id=?', [await bcrypt.hash(body.password, BCRYPT_COST), row.user_id]);
   await exec('DELETE FROM password_resets WHERE user_id=?', [row.user_id]);
   await bumpVersion(await loadUser(row.user_id));
   res.json({ ok: true });
