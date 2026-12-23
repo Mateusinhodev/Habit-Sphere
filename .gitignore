@@ -10,3 +10,5 @@ backend/sql/schema.sql
 .DS_Store
 
 *.zip
+
+_to_delete/
