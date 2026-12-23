@@ -22,6 +22,7 @@ export function createApp() {
   app.set('trust proxy', 1); // atrás do Nginx
   app.use(helmet());
   app.use(cors({ origin: config.CORS_ORIGIN.split(',').map((s) => s.trim()) }));
+  app.use('/auth/photo', express.json({ limit: '150kb' })); // a foto do avatar é a única rota com corpo grande
   app.use(express.json({ limit: '50kb' }));
 
   app.get('/health', (_req, res) => res.json({ ok: true }));

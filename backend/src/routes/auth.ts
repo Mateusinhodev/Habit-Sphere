@@ -4,6 +4,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { allow, invalidate as dropCache } from '../cache';
 import { exec, q } from '../db';
+import { MAX_PHOTO_CHARS, photoProblem } from '../domain/avatar';
 import { isValidTimezone } from '../domain/dates';
 import { HttpError } from '../errors';
 import { colorSchema, createDefaultAreas, iconSchema } from '../services/areas';
@@ -35,12 +36,12 @@ interface UserRow {
   token_version: number;
   avatar_color: string | null;
   avatar_icon: string | null;
-  avatar_char: string | null;
+  avatar_photo: string | null;
 }
 
-const COLS = 'id,name,email,password_hash,timezone,token_version,avatar_color,avatar_icon,avatar_char';
+const COLS = 'id,name,email,password_hash,timezone,token_version,avatar_color,avatar_icon,avatar_photo';
 
-const publicUser = (u: UserRow) => ({ id: u.id, name: u.name, email: u.email, timezone: u.timezone, avatarColor: u.avatar_color ?? null, avatarIcon: u.avatar_icon ?? null, avatarChar: u.avatar_char ?? null });
+const publicUser = (u: UserRow) => ({ id: u.id, name: u.name, email: u.email, timezone: u.timezone, avatarColor: u.avatar_color ?? null, avatarIcon: u.avatar_icon ?? null, avatarPhoto: u.avatar_photo ?? null });
 const tokenFor = (u: UserRow) => signToken({ id: u.id, tz: u.timezone, tv: u.token_version });
 const loadUser = async (id: number): Promise<UserRow> => {
   const [u] = await q<UserRow>(`SELECT ${COLS} FROM users WHERE id=?`, [id]);
@@ -100,7 +101,8 @@ const profileSchema = z
     timezone: z.string().refine(isValidTimezone, 'fuso horário inválido').optional(),
     avatarColor: colorSchema.nullable().optional(),
     avatarIcon: iconSchema.nullable().optional(),
-    avatarChar: z.string().regex(/^\d{1,2}(-\d{1,2}){8}$/, 'personagem inválido').nullable().optional(),
+    /** só aceita null: remove a foto (para enviar uma, use PUT /auth/photo) */
+    avatarPhoto: z.null().optional(),
   })
   .refine((b) => Object.values(b).some((v) => v !== undefined), { message: 'nada para alterar' });
 
@@ -114,11 +116,27 @@ authRouter.patch('/me', requireAuth, async (req, res) => {
     timezone: body.timezone ?? cur.timezone,
     avatar_color: body.avatarColor === undefined ? cur.avatar_color : body.avatarColor,
     avatar_icon: body.avatarIcon === undefined ? cur.avatar_icon : body.avatarIcon,
-    avatar_char: body.avatarChar === undefined ? cur.avatar_char : body.avatarChar,
+    avatar_photo: body.avatarPhoto === undefined ? cur.avatar_photo : null,
   };
-  await exec('UPDATE users SET name=?, timezone=?, avatar_color=?, avatar_icon=?, avatar_char=? WHERE id=?', [next.name, next.timezone, next.avatar_color, next.avatar_icon, next.avatar_char, cur.id]);
+  await exec('UPDATE users SET name=?, timezone=?, avatar_color=?, avatar_icon=?, avatar_photo=? WHERE id=?', [next.name, next.timezone, next.avatar_color, next.avatar_icon, next.avatar_photo, cur.id]);
   await dropCache(cur.id);
   res.json({ token: tokenFor(next), user: publicUser(next) });
+});
+
+/** Envia a foto do avatar (data URL já reduzida pelo navegador). Ela passa a valer no lugar do ícone. */
+authRouter.put('/photo', requireAuth, async (req, res) => {
+  const body = z.object({ photo: z.string().max(MAX_PHOTO_CHARS + 1000, 'A foto é grande demais. Escolha outra imagem.') }).parse(req.body);
+  const problem = photoProblem(body.photo);
+  if (problem) throw new HttpError(400, 'INVALID_PHOTO', problem);
+  const cur = await loadUser(userOf(req).id);
+  await exec('UPDATE users SET avatar_photo=? WHERE id=?', [body.photo, cur.id]);
+  res.json({ user: publicUser({ ...cur, avatar_photo: body.photo }) });
+});
+
+authRouter.delete('/photo', requireAuth, async (req, res) => {
+  const cur = await loadUser(userOf(req).id);
+  await exec('UPDATE users SET avatar_photo=NULL WHERE id=?', [cur.id]);
+  res.json({ user: publicUser({ ...cur, avatar_photo: null }) });
 });
 
 const passwordSchema = z.object({
