@@ -30,9 +30,14 @@ describe('streak', () => {
     const done = new Set(['2026-12-18', '2026-12-19', '2026-12-20']);
     expect(computeStreaks(done, all, '2026-12-18', '2026-12-21')).toEqual({ current: 3, best: 3 });
   });
-  it('dia agendado perdido zera a sequência atual mas preserva a melhor', () => {
-    const done = new Set(['2026-12-10', '2026-12-11', '2026-12-12', '2026-12-15']);
-    expect(computeStreaks(done, all, '2026-12-10', '2026-12-16')).toEqual({ current: 1, best: 3 });
+  it('um dia agendado perdido zera a sequência atual, mas preserva a melhor', () => {
+    const done = new Set(['2026-12-10', '2026-12-11', '2026-12-12', '2026-12-14', '2026-12-15']); // perdeu o dia 13
+    expect(computeStreaks(done, all, '2026-12-10', '2026-12-16')).toEqual({ current: 2, best: 3 });
+  });
+  it('hoje só conta como perdido depois que passa', () => {
+    const done = new Set(['2026-12-10', '2026-12-11', '2026-12-12']);
+    expect(computeStreaks(done, all, '2026-12-10', '2026-12-13')).toEqual({ current: 3, best: 3 }); // hoje (13) ainda dá tempo
+    expect(computeStreaks(done, all, '2026-12-10', '2026-12-14')).toEqual({ current: 0, best: 3 }); // o dia 13 passou em branco
   });
   it('dias não agendados não quebram a sequência', () => {
     // seg/qua/sex: 2026-12-21 seg, 23 qua, 25 sex
@@ -137,7 +142,7 @@ describe('áreas', () => {
     });
     expect(s.totalSeconds).toBe(9300);
     expect(s.activeDays).toBe(2); // 20/12 teve só 5 min
-    expect(s.streak).toBe(1);
+    expect(s.streak).toBe(1); // o dia 20 (5 min) não foi ativo e quebrou a sequência
     expect(s.size).toBeGreaterThan(0);
     expect(s.todayProgress).toBe(1);
   });
@@ -160,7 +165,14 @@ describe('sequência geral', () => {
     // 2026-12-14 é segunda
     const a = mk('2026-12-14', [0, 1, 2, 3, 4, 5, 6], ['2026-12-14', '2026-12-15', '2026-12-16']);
     const b = mk('2026-12-14', [0, 1, 2, 3, 4, 5, 6], ['2026-12-14', '2026-12-16']);
+    // 15 teve pendência (o hábito b ficou em branco): zera e recomeça no dia 16
     expect(computeOverallStreak([a, b], '2026-12-16')).toEqual({ current: 1, best: 1 });
+  });
+  it('um dia com pendência zera a sequência geral e preserva a melhor', () => {
+    const a = mk('2026-12-14', [0, 1, 2, 3, 4, 5, 6], ['2026-12-14', '2026-12-17']);
+    expect(computeOverallStreak([a], '2026-12-17')).toEqual({ current: 1, best: 1 });
+    const b = mk('2026-12-14', [0, 1, 2, 3, 4, 5, 6], ['2026-12-14', '2026-12-15']);
+    expect(computeOverallStreak([b], '2026-12-17')).toEqual({ current: 0, best: 2 });
   });
   it('hoje incompleto não quebra, mas também não soma', () => {
     const a = mk('2026-12-14', [0, 1, 2, 3, 4, 5, 6], ['2026-12-14', '2026-12-15']);

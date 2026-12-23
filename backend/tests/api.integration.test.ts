@@ -152,6 +152,12 @@ describe.skipIf(!enabled)('API (integração)', () => {
     expect(d.summary.completed).toBe(2);
     expect(d.summary.totalSeconds).toBeGreaterThanOrEqual((35 + 50 + 120) * 60);
     expect(d.activities).toHaveLength(1);
+    // últimos 14 dias de cada hábito: o último caractere é hoje (concluído)
+    for (const h of d.habits) {
+      expect(h.recent).toHaveLength(14);
+      expect(h.recent).toMatch(/^[dmop]{14}$/);
+      expect(h.recent.endsWith('d')).toBe(true);
+    }
   });
 
   it('universo é feito de áreas e agrega hábitos + atividades', async () => {
@@ -173,6 +179,13 @@ describe.skipIf(!enabled)('API (integração)', () => {
     for (const period of ['daily', 'weekly', 'monthly']) {
       const r = (await call('GET', `/reports?period=${period}`)).body;
       expect(r.habits).toHaveLength(2);
+      // calendário do hábito: um caractere por dia do período, hoje concluído
+      const days = (Date.parse(`${r.to}T00:00:00Z`) - Date.parse(`${r.from}T00:00:00Z`)) / 86_400_000 + 1;
+      for (const h of r.habits) {
+        expect(h.calendar).toHaveLength(days);
+        expect(h.calendar).toMatch(/^[dmopf]+$/);
+        expect(h.calendar[r.today >= r.from && r.today <= r.to ? (Date.parse(`${r.today}T00:00:00Z`) - Date.parse(`${r.from}T00:00:00Z`)) / 86_400_000 : 0]).toBeTruthy();
+      }
       expect(r.activities).toHaveLength(1);
       expect(r.activities[0].totalSeconds).toBeGreaterThanOrEqual(120 * 60);
       expect(r.areas.find((a: any) => a.name === 'Esportes').totalSeconds).toBeGreaterThanOrEqual(120 * 60);
@@ -720,6 +733,114 @@ describe.skipIf(!enabled)('API (integração)', () => {
     expect((await call('DELETE', `/screen/${todayStr}`, undefined, tokenB)).status).toBe(404);
     expect((await call('DELETE', `/screen/${todayStr}`)).status).toBe(200);
     expect((await call('DELETE', `/screen/${todayStr}`)).status).toBe(404);
+  });
+
+  it('ícones da biblioteca completa e cores livres (hexadecimal)', async () => {
+    const ok = await call('POST', '/areas', { name: 'Arte livre', color: '#12ABef', icon: 'lucide:graduation-cap' });
+    expect(ok.status).toBe(201);
+    const found = (await call('GET', '/areas')).body.areas.find((a: any) => a.name === 'Arte livre');
+    expect(found.color).toBe('#12abef');
+    expect(found.icon).toBe('lucide:graduation-cap');
+    // cor fora do padrão e ícone longo demais são recusados
+    expect((await call('POST', '/areas', { name: 'Ruim', color: 'azul-bebe', icon: 'book' })).status).toBe(400);
+    expect((await call('POST', '/areas', { name: 'Ruim2', color: '#12345', icon: 'book' })).status).toBe(400);
+    expect((await call('POST', '/areas', { name: 'Ruim3', color: 'sky', icon: 'x'.repeat(65) })).status).toBe(400);
+    // remédio aceita ícone e cor livres; hábito aceita ícone da biblioteca
+    const med = await call('POST', '/meds', { name: 'Colágeno', times: ['08:00'], weekdays: [0, 1, 2, 3, 4, 5, 6], icon: 'lucide:flask-conical', color: '#ff00aa' });
+    expect(med.status).toBe(201);
+    const saved = (await call('GET', '/meds')).body.meds.find((m: any) => m.id === med.body.id);
+    expect(saved.icon).toBe('lucide:flask-conical');
+    expect(saved.color).toBe('#ff00aa');
+    const paint = await call('POST', '/habits', { ...habit('Pintura', 20, areas['Estudo']), icon: 'lucide:paintbrush' });
+    expect(paint.status).toBe(201);
+    expect((await call('DELETE', `/habits/${paint.body.habit.id}`)).status).toBe(204);
+    await call('DELETE', `/areas/${ok.body.area?.id ?? found.id}`);
+  });
+
+  it('perfil: altera nome e fuso, troca a senha e recusa senha errada', async () => {
+    const email = `perfil-${Date.now()}@teste.dev`;
+    const reg = await call('POST', '/auth/register', { name: 'Perfil', email, password: 'senha-segura-123' }, null);
+    const tk = reg.body.token;
+    expect((await call('PATCH', '/auth/me', {}, tk)).status).toBe(400);
+    expect((await call('PATCH', '/auth/me', { timezone: 'Marte/Olimpo' }, tk)).status).toBe(400);
+    const upd = await call('PATCH', '/auth/me', { name: 'Perfil Novo', timezone: 'America/Manaus' }, tk);
+    expect(upd.status).toBe(200);
+    expect(upd.body.user).toMatchObject({ name: 'Perfil Novo', timezone: 'America/Manaus' });
+    const me = await call('GET', '/auth/me', undefined, upd.body.token);
+    expect(me.body.user.timezone).toBe('America/Manaus');
+    expect((await call('POST', '/auth/password', { currentPassword: 'errada-errada', newPassword: 'nova-senha-456' }, upd.body.token)).body.error.code).toBe('WRONG_PASSWORD');
+    expect((await call('POST', '/auth/password', { currentPassword: 'senha-segura-123', newPassword: 'curta' }, upd.body.token)).status).toBe(400);
+    expect((await call('POST', '/auth/password', { currentPassword: 'senha-segura-123', newPassword: 'senha-segura-123' }, upd.body.token)).body.error.code).toBe('SAME_PASSWORD');
+    expect((await call('POST', '/auth/password', { currentPassword: 'senha-segura-123', newPassword: 'nova-senha-456' }, upd.body.token)).status).toBe(200);
+    expect((await call('POST', '/auth/login', { email, password: 'senha-segura-123' }, null)).status).toBe(401);
+    expect((await call('POST', '/auth/login', { email, password: 'nova-senha-456' }, null)).status).toBe(200);
+    expect((await call('PATCH', '/auth/me', { name: 'X' }, null)).status).toBe(401);
+  });
+
+  it('conta: avatar, e-mail, sair de todos, exportar, recuperar senha e excluir', async () => {
+    const email = `conta-${Date.now()}@teste.dev`;
+    const reg = await call('POST', '/auth/register', { name: 'Conta', email, password: 'senha-segura-123' }, null);
+    let tk = reg.body.token;
+    // avatar
+    const av = await call('PATCH', '/auth/me', { avatarColor: '#ff8800', avatarIcon: 'lucide:rocket' }, tk);
+    expect(av.body.user).toMatchObject({ avatarColor: '#ff8800', avatarIcon: 'lucide:rocket' });
+    expect((await call('PATCH', '/auth/me', { avatarColor: 'verde-agua' }, tk)).status).toBe(400);
+    const chr = await call('PATCH', '/auth/me', { avatarChar: '3-2-5-0-1-0-4-2-0' }, tk);
+    expect(chr.body.user.avatarChar).toBe('3-2-5-0-1-0-4-2-0');
+    expect((await call('PATCH', '/auth/me', { avatarChar: 'abc' }, tk)).status).toBe(400);
+    expect((await call('PATCH', '/auth/me', { avatarChar: '1-2-3' }, tk)).status).toBe(400);
+    expect((await call('GET', '/auth/me', undefined, tk)).body.user.avatarChar).toBe('3-2-5-0-1-0-4-2-0');
+    tk = av.body.token;
+    expect((await call('PATCH', '/auth/me', { avatarColor: null, avatarIcon: null, avatarChar: null }, tk)).body.user.avatarChar).toBeNull();
+    // e-mail
+    expect((await call('PATCH', '/auth/email', { email: emailA, password: 'senha-segura-123' }, tk)).body.error.code).toBe('EMAIL_TAKEN');
+    expect((await call('PATCH', '/auth/email', { email: 'novo-' + email, password: 'errada-errada' }, tk)).body.error.code).toBe('WRONG_PASSWORD');
+    const newEmail = 'novo-' + email;
+    expect((await call('PATCH', '/auth/email', { email: newEmail, password: 'senha-segura-123' }, tk)).body.user.email).toBe(newEmail);
+    // sair de todos os aparelhos: o token antigo morre, o novo vale
+    const other = (await call('POST', '/auth/login', { email: newEmail, password: 'senha-segura-123' }, null)).body.token;
+    const out = await call('POST', '/auth/logout-all', {}, tk);
+    expect(out.status).toBe(200);
+    expect((await call('GET', '/auth/me', undefined, other)).status).toBe(401);
+    expect((await call('GET', '/auth/me', undefined, tk)).status).toBe(401);
+    tk = out.body.token;
+    expect((await call('GET', '/auth/me', undefined, tk)).status).toBe(200);
+    // trocar a senha também encerra as outras sessões
+    const second = (await call('POST', '/auth/login', { email: newEmail, password: 'senha-segura-123' }, null)).body.token;
+    const ch = await call('POST', '/auth/password', { currentPassword: 'senha-segura-123', newPassword: 'outra-senha-789' }, tk);
+    expect((await call('GET', '/auth/me', undefined, second)).status).toBe(401);
+    tk = ch.body.token;
+    expect((await call('GET', '/auth/me', undefined, tk)).status).toBe(200);
+    // exportar
+    await call('POST', '/habits', { ...habit('Exportável', 10, (await call('GET', '/areas', undefined, tk)).body.areas[0].id) }, tk);
+    const exp = await call('GET', '/auth/export', undefined, tk);
+    expect(exp.status).toBe(200);
+    expect(exp.body.user.email).toBe(newEmail);
+    expect(exp.body.data.habits.map((h: any) => h.name)).toContain('Exportável');
+    expect(JSON.stringify(exp.body)).not.toContain('password_hash');
+    // recuperar senha: resposta igual para e-mail inexistente; link vale uma vez
+    const { outbox } = await import('../src/services/mailer');
+    const before = outbox.length;
+    expect((await call('POST', '/auth/forgot', { email: 'ninguem@teste.dev' }, null)).status).toBe(200);
+    expect(outbox.length).toBe(before);
+    expect((await call('POST', '/auth/forgot', { email: newEmail }, null)).status).toBe(200);
+    const token = /token=([0-9a-f]+)/.exec(outbox[outbox.length - 1].text)![1];
+    expect((await call('POST', '/auth/reset', { token: 'x'.repeat(64), password: 'qualquer-coisa-1' }, null)).body.error.code).toBe('INVALID_RESET');
+    expect((await call('POST', '/auth/reset', { token, password: 'curta' }, null)).status).toBe(400);
+    expect((await call('POST', '/auth/reset', { token, password: 'senha-redefinida-1' }, null)).status).toBe(200);
+    expect((await call('POST', '/auth/reset', { token, password: 'senha-redefinida-2' }, null)).body.error.code).toBe('INVALID_RESET');
+    expect((await call('GET', '/auth/me', undefined, tk)).status).toBe(401);
+    const login = await call('POST', '/auth/login', { email: newEmail, password: 'senha-redefinida-1' }, null);
+    expect(login.status).toBe(200);
+    tk = login.body.token;
+    // excluir a conta apaga tudo
+    const uid = login.body.user.id;
+    expect((await call('DELETE', '/auth/account', { password: 'errada-errada' }, tk)).status).toBe(400);
+    expect((await call('DELETE', '/auth/account', { password: 'senha-redefinida-1' }, tk)).status).toBe(204);
+    expect((await call('GET', '/auth/me', undefined, tk)).status).toBe(401);
+    expect((await call('POST', '/auth/login', { email: newEmail, password: 'senha-redefinida-1' }, null)).status).toBe(401);
+    const [left] = (await pool.query('SELECT (SELECT COUNT(*) FROM habits WHERE user_id=?) + (SELECT COUNT(*) FROM areas WHERE user_id=?) + (SELECT COUNT(*) FROM rewards WHERE user_id=?) AS n', [uid, uid, uid])) as any;
+    expect(Number(left[0].n)).toBe(0);
   });
 
   it('limite de 10 hábitos ativos', async () => {
