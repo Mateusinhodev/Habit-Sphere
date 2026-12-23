@@ -1,5 +1,5 @@
 import type { Area, Goal } from '../api/types';
-import { dueLabel, layoutMap, MAP_H, MAP_W, playerStats, sortGoals, truncate } from './goals';
+import { dueLabel, layoutMap, MAP_H, MAP_W, missionXp, sortGoals, truncate } from './goals';
 import { ICON_SET, PICKER_ICONS, iconKey } from '../components/Icon';
 import { describe, expect, it } from 'vitest';
 import { byTime, formatClock, formatDuration, pct, perTimeMinutes } from './format';
@@ -165,11 +165,9 @@ describe('mapa de missões', () => {
     expect(m.areas[1].goals[0].r).toBeGreaterThan(m.areas[1].goals[1].r); // principal maior que secundária
   });
 
-  it('calcula XP, nível e título pelas missões cumpridas', () => {
-    expect(playerStats({ main: { total: 3, done: 0 }, side: { total: 2, done: 0 } })).toMatchObject({ xp: 0, level: 1, rank: 'Novato', maxXp: 360 });
-    const p = playerStats({ main: { total: 3, done: 2 }, side: { total: 5, done: 4 } }); // 200 + 120
-    expect(p).toMatchObject({ xp: 320, level: 3, rank: 'Aventureiro', intoLevel: 20 });
-    expect(playerStats({ main: { total: 99, done: 99 }, side: { total: 0, done: 0 } }).rank).toBe('Lenda');
+  it('calcula o XP das missões cumpridas e o máximo possível', () => {
+    expect(missionXp({ main: { total: 3, done: 0 }, side: { total: 2, done: 0 } })).toEqual({ xp: 0, maxXp: 360 });
+    expect(missionXp({ main: { total: 3, done: 2 }, side: { total: 5, done: 4 } })).toEqual({ xp: 320, maxXp: 450 }); // 200 + 120 de 300 + 150
   });
 
   it('formata prazo e encurta títulos', () => {
@@ -525,26 +523,16 @@ describe('atalhos de teclado', () => {
   it('teclas únicas e destinos existentes', async () => {
     const { SHORTCUTS } = await import('../components/Shortcuts');
     expect(new Set(SHORTCUTS.map((s) => s.keys)).size).toBe(SHORTCUTS.length);
-    const routes = ['/', '/rotina', '/missoes', '/universo', '/relatorios', '/conquistas', '/jogador', '/configuracoes', '/ajuda'];
+    const routes = ['/', '/rotina', '/missoes', '/universo', '/relatorios', '/conquistas', '/nivel', '/configuracoes', '/ajuda'];
     for (const s of SHORTCUTS) if (s.to) expect(routes).toContain(s.to.split('?')[0]);
   });
 });
 
-describe('personagem do avatar', () => {
-  it('codifica, decodifica e tolera códigos fora da faixa', async () => {
-    const { encodeLook, decodeLook, randomLook, DEFAULT_LOOK, COUNTS, PARTS } = await import('./character');
-    expect(decodeLook(null)).toEqual(DEFAULT_LOOK);
-    const look = randomLook(() => 0.999);
-    expect(PARTS.every((p) => look[p] === COUNTS[p] - 1)).toBe(true);
-    expect(decodeLook(encodeLook(look))).toEqual(look);
-    expect(encodeLook(look)).toMatch(/^\d{1,2}(-\d{1,2}){8}$/); // mesmo formato que a API aceita
-    const wild = decodeLook('99-99-99-99-99-99-99-99-99');
-    expect(PARTS.every((p) => wild[p] >= 0 && wild[p] < COUNTS[p])).toBe(true);
-    expect(decodeLook('lixo')).toEqual(DEFAULT_LOOK);
-  });
-  it('shade escurece e clareia', async () => {
-    const { shade } = await import('./character');
-    expect(shade('#808080', 1)).toBe('#000000');
-    expect(shade('#808080', -1)).toBe('#ffffff');
+describe('foto do avatar', () => {
+  it('recorta o quadrado central da imagem', async () => {
+    const { squareCrop } = await import('./photo');
+    expect(squareCrop(400, 300)).toEqual({ sx: 50, sy: 0, side: 300 });
+    expect(squareCrop(300, 500)).toEqual({ sx: 0, sy: 100, side: 300 });
+    expect(squareCrop(256, 256)).toEqual({ sx: 0, sy: 0, side: 256 });
   });
 });
