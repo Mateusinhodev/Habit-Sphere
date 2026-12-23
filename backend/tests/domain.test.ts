@@ -109,7 +109,7 @@ describe('achievements', () => {
 
   it('desbloqueia as conquistas de bem-estar, afazeres e missões', () => {
     const by = Object.fromEntries(
-      evaluateAchievements({ ...emptyAchievementStats(), waterGoalDays: 7, sleepGoalNights: 8, todosDone: 12, missionsDone: 5, mainDone: 1, missionLevel: 2 }).map((a) => [a.code, a]),
+      evaluateAchievements({ ...emptyAchievementStats(), waterGoalDays: 7, sleepGoalNights: 8, todosDone: 12, missionsDone: 5, mainDone: 1, missionXp: 150 }).map((a) => [a.code, a]),
     );
     for (const c of ['water_1', 'water_7', 'sleep_goal_7', 'todo_1', 'todo_10', 'mission_5', 'main_1', 'level_2']) expect(by[c].unlocked).toBe(true);
     for (const c of ['water_30', 'sleep_goal_30', 'todo_50', 'mission_10', 'main_3', 'level_4']) expect(by[c].unlocked).toBe(false);
@@ -276,5 +276,23 @@ describe('medicamentos', () => {
     expect(stockDays(4, { ...med, endDay: null }, '2027-01-10')).toBe(2);
     expect(stockDays(0, { ...med, endDay: null }, '2027-01-10')).toBe(0);
     expect(stockDays(100, med, '2027-01-10')).toBeNull(); // dura até o fim do tratamento
+  });
+});
+
+describe('foto do avatar', () => {
+  it('aceita JPEG, PNG e WebP verdadeiros e recusa o resto', async () => {
+    const { photoProblem } = await import('../src/domain/avatar');
+    const b64 = (bytes: number[]) => Buffer.from(bytes).toString('base64');
+    const png = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0];
+    const webp = [...Buffer.from('RIFF'), 1, 2, 3, 4, ...Buffer.from('WEBPVP8 ')];
+    expect(photoProblem(`data:image/jpeg;base64,${b64([0xff, 0xd8, 0xff, 0xe0, 1, 2])}`)).toBeNull();
+    expect(photoProblem(`data:image/png;base64,${b64(png)}`)).toBeNull();
+    expect(photoProblem(`data:image/webp;base64,${b64(webp)}`)).toBeNull();
+    expect(photoProblem(`data:image/png;base64,${b64([0xff, 0xd8, 0xff, 0xe0])}`)).not.toBeNull(); // tipo não bate com o conteúdo
+    expect(photoProblem('data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=')).not.toBeNull();
+    expect(photoProblem('data:image/gif;base64,R0lGODlh')).not.toBeNull();
+    expect(photoProblem('data:image/jpeg;base64,não é base64!')).not.toBeNull();
+    expect(photoProblem('http://exemplo.com/a.jpg')).not.toBeNull();
+    expect(photoProblem(`data:image/jpeg;base64,${'A'.repeat(100_001)}`)).not.toBeNull();
   });
 });

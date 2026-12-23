@@ -785,13 +785,24 @@ describe.skipIf(!enabled)('API (integração)', () => {
     const av = await call('PATCH', '/auth/me', { avatarColor: '#ff8800', avatarIcon: 'lucide:rocket' }, tk);
     expect(av.body.user).toMatchObject({ avatarColor: '#ff8800', avatarIcon: 'lucide:rocket' });
     expect((await call('PATCH', '/auth/me', { avatarColor: 'verde-agua' }, tk)).status).toBe(400);
-    const chr = await call('PATCH', '/auth/me', { avatarChar: '3-2-5-0-1-0-4-2-0' }, tk);
-    expect(chr.body.user.avatarChar).toBe('3-2-5-0-1-0-4-2-0');
-    expect((await call('PATCH', '/auth/me', { avatarChar: 'abc' }, tk)).status).toBe(400);
-    expect((await call('PATCH', '/auth/me', { avatarChar: '1-2-3' }, tk)).status).toBe(400);
-    expect((await call('GET', '/auth/me', undefined, tk)).body.user.avatarChar).toBe('3-2-5-0-1-0-4-2-0');
     tk = av.body.token;
-    expect((await call('PATCH', '/auth/me', { avatarColor: null, avatarIcon: null, avatarChar: null }, tk)).body.user.avatarChar).toBeNull();
+    // foto do avatar: só JPEG, PNG e WebP, com a assinatura do arquivo conferida
+    const jpg = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/';
+    const up = await call('PUT', '/auth/photo', { photo: jpg }, tk);
+    expect(up.status).toBe(200);
+    expect(up.body.user.avatarPhoto).toBe(jpg);
+    expect((await call('GET', '/auth/me', undefined, tk)).body.user.avatarPhoto).toBe(jpg);
+    expect((await call('PUT', '/auth/photo', { photo: 'data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=' }, tk)).status).toBe(400);
+    expect((await call('PUT', '/auth/photo', { photo: 'data:image/png;base64,/9j/4AAQSkZJRgAB' }, tk)).status).toBe(400); // diz PNG, mas é JPEG
+    expect((await call('PUT', '/auth/photo', { photo: 'https://exemplo.com/foto.jpg' }, tk)).status).toBe(400);
+    expect((await call('PUT', '/auth/photo', { photo: 'data:image/jpeg;base64,/9j/' + 'A'.repeat(100_500) }, tk)).status).toBe(400);
+    expect((await call('PUT', '/auth/photo', {}, tk)).status).toBe(400);
+    expect((await call('GET', '/auth/me', undefined, tk)).body.user.avatarPhoto).toBe(jpg); // tentativas inválidas não mexem na foto
+    expect((await call('PATCH', '/auth/me', { avatarPhoto: 'qualquer' }, tk)).status).toBe(400); // por PATCH só dá para remover
+    expect((await call('PATCH', '/auth/me', { avatarColor: '#112233', avatarPhoto: null }, tk)).body.user.avatarPhoto).toBeNull();
+    await call('PUT', '/auth/photo', { photo: jpg }, tk);
+    expect((await call('DELETE', '/auth/photo', undefined, tk)).body.user.avatarPhoto).toBeNull();
+    expect((await call('PATCH', '/auth/me', { avatarColor: null, avatarIcon: null }, tk)).body.user.avatarIcon).toBeNull();
     // e-mail
     expect((await call('PATCH', '/auth/email', { email: emailA, password: 'senha-segura-123' }, tk)).body.error.code).toBe('EMAIL_TAKEN');
     expect((await call('PATCH', '/auth/email', { email: 'novo-' + email, password: 'errada-errada' }, tk)).body.error.code).toBe('WRONG_PASSWORD');
