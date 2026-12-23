@@ -1,7 +1,18 @@
+import { z } from 'zod';
 import { exec, q, Queryable } from '../db';
 
 export const COLORS = ['coral', 'teal', 'violet', 'sky', 'pink', 'mint', 'gold', 'orange'] as const;
 export const MAX_AREAS = 12;
+
+/** Cor da área ou do medicamento: um nome da paleta clássica ou qualquer cor hexadecimal (#rrggbb). */
+export const colorSchema = z
+  .string()
+  .trim()
+  .refine((v) => (COLORS as readonly string[]).includes(v) || /^#[0-9a-fA-F]{6}$/.test(v), 'cor inválida')
+  .transform((v) => v.toLowerCase());
+
+/** Ícone: chave da lista clássica (book) ou da biblioteca completa (lucide:graduation-cap). */
+export const iconSchema = z.string().trim().min(1, 'escolha um ícone').max(64);
 
 export const DEFAULT_AREAS = [
   { name: 'Estudo', color: 'violet', icon: 'library' },

@@ -4,6 +4,7 @@ import { exec, q } from '../db';
 import { addDays, localDate, weekday } from '../domain/dates';
 import { HHMM } from '../domain/sleep';
 import { slotsOn, perfectStreak } from '../domain/meds';
+import { colorSchema, iconSchema } from '../services/areas';
 import { HttpError } from '../errors';
 import { userOf } from '../middleware/auth';
 import { adherence, buildDay, loadMeds, medView } from '../services/meds';
@@ -30,8 +31,8 @@ const medBody = z
     endDay: day.nullish().transform((v) => v ?? null),
     stock: z.number().int().min(0).max(9999).nullish().transform((v) => v ?? null),
     notes: z.string().trim().max(200).nullish().transform((v) => v || null),
-    icon: z.string().trim().min(1).max(16).default('pill'),
-    color: z.string().trim().min(1).max(12).default('violet'),
+    icon: iconSchema.default('pill'),
+    color: colorSchema.default('violet'),
   })
   .refine((b) => !b.endDay || !b.startDay || b.endDay >= b.startDay, { message: 'o fim do tratamento precisa ser depois do início', path: ['endDay'] });
 

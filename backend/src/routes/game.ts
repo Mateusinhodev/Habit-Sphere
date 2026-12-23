@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { exec, q } from '../db';
+import { iconSchema } from '../services/areas';
 import { HttpError } from '../errors';
 import { userOf } from '../middleware/auth';
 import { getBalance, getProfile, syncGame } from '../services/game';
@@ -19,7 +20,7 @@ const redeemView = (r: RedeemRow) => ({ id: r.id, rewardId: r.reward_id, name: r
 
 const rewardBody = z.object({
   name: z.string().trim().min(1, 'informe o nome da recompensa').max(60),
-  icon: z.string().trim().min(1).max(16).default('gift'),
+  icon: iconSchema.default('gift'),
   cost: z.number().int().min(10, 'o custo mínimo é 10 moedas').max(100000),
   notes: z.string().trim().max(200).nullish().transform((v) => v || null),
 });

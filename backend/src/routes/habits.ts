@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { invalidate } from '../cache';
 import { exec, q } from '../db';
 import { localDate } from '../domain/dates';
+import { iconSchema } from '../services/areas';
 import { HttpError } from '../errors';
 import { userOf } from '../middleware/auth';
 import { addManual, startTimer, stopTimer } from '../services/sessions';
@@ -15,7 +16,7 @@ export const MAX_ACTIVE_HABITS = 10;
 export const habitSchema = z.object({
   name: z.string().trim().min(1, 'informe o nome').max(40),
   areaId: z.number().int().positive('escolha uma área da vida'),
-  icon: z.string().trim().min(1, 'escolha um ícone').max(16),
+  icon: iconSchema,
   minMinutes: z.number().int().min(1, 'mínimo de 1 minuto').max(720, 'máximo de 12 horas'),
   weekdays: z
     .array(z.number().int().min(0).max(6))
@@ -27,6 +28,7 @@ export const habitSchema = z.object({
     .max(6, 'no máximo 6 vezes ao dia')
     .nullish()
     .transform((t) => (t && t.length ? [...new Set(t)].sort() : null)),
+  // empilhamento ("depois de...") e local: tornam o gatilho do hábito claro
 });
 
 export const manualSchema = z.object({

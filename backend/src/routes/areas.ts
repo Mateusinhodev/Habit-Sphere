@@ -4,15 +4,15 @@ import { invalidate } from '../cache';
 import { exec, q } from '../db';
 import { HttpError } from '../errors';
 import { userOf } from '../middleware/auth';
-import { COLORS, listAreas, MAX_AREAS } from '../services/areas';
+import { colorSchema, iconSchema, listAreas, MAX_AREAS } from '../services/areas';
 import { idOf } from './habits';
 
 export const areasRouter = Router();
 
 const areaSchema = z.object({
   name: z.string().trim().min(1, 'informe o nome da área').max(40),
-  color: z.enum(COLORS),
-  icon: z.string().trim().min(1, 'escolha um ícone').max(16),
+  color: colorSchema,
+  icon: iconSchema,
 });
 
 const dup = (err: any) => {

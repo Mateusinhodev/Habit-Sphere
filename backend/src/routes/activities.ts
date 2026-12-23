@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { invalidate } from '../cache';
 import { exec, q } from '../db';
+import { iconSchema } from '../services/areas';
 import { HttpError } from '../errors';
 import { userOf } from '../middleware/auth';
 import { addManual, startTimer, stopTimer } from '../services/sessions';
@@ -15,7 +16,7 @@ export const MAX_ACTIVITIES = 40;
 const activitySchema = z.object({
   name: z.string().trim().min(1, 'informe o nome').max(40),
   areaId: z.number().int().positive('escolha uma área da vida'),
-  icon: z.string().trim().min(1, 'escolha um ícone').max(16),
+  icon: iconSchema,
 });
 
 activitiesRouter.get('/', async (req, res) => {
