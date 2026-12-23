@@ -5,6 +5,17 @@ e o projeto usa [Versionamento Semântico](https://semver.org/lang/pt-BR/) e [Co
 
 ## [Não lançado]
 
+### Segurança
+
+- Produção: `docker-compose.prod.yml` com Caddy (HTTPS automático e HSTS); só as portas 80 e 443 são publicadas. Guia em `DEPLOY.md`.
+- Nginx: política de segurança de conteúdo (CSP), `X-Frame-Options`, `nosniff`, `Referrer-Policy`, `Permissions-Policy`, limite de requisições por IP (resposta 429 em JSON), corpo máximo de 200 kB e `server_tokens off`. O script de tema deixou de ser embutido no HTML (`public/theme-init.js`) para a CSP bloquear scripts inline.
+- API: limites também no cadastro e no login por IP, além de por IP e e-mail; o recuperar senha ganhou limite por IP. Sem Redis, o limite continua valendo em memória (antes ficava desligado).
+- Login: a senha é comparada mesmo quando o e-mail não existe, para não revelar quais e-mails têm conta pelo tempo de resposta. Hashes antigos são refeitos com o custo atual no próximo login.
+- bcrypt com custo 12 por padrão (variável `BCRYPT_COST`). Em produção a API exige `JWT_SECRET` com 32+ caracteres e diferente do de desenvolvimento.
+- Sem `SMTP_URL` em produção, o link de recuperar senha não é mais gravado no log; o `seed` se recusa a rodar em produção.
+- `scripts/backup.sh` (dump comprimido com rotação) e `scripts/restore.sh`; Dependabot semanal para npm, Docker e GitHub Actions.
+- O compose de desenvolvimento publica MySQL e Redis só em `127.0.0.1`.
+
 ## [1.2.0] - 2026-12-23
 
 Página inicial pública, foto no avatar e nível único.

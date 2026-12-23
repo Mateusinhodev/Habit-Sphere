@@ -138,8 +138,18 @@ O documento original deixa alguns pontos em aberto. Estas são as escolhas feita
 
 ## Deploy
 
-- **Tudo em uma VPS:** `docker compose up -d --build` atrás de um proxy TLS (Caddy/Traefik/Nginx do host) apontando para a porta 8080.
-- **Front na Vercel:** build com `VITE_API_URL=https://sua-api.exemplo.com` e adicione o domínio da Vercel em `CORS_ORIGIN` da API (a Vercel não usa o proxy do Nginx).
+Passo a passo completo (servidor, DNS, firewall, HTTPS, backup, atualização) em **[DEPLOY.md](DEPLOY.md)**.
+
+- **Tudo em uma VPS (recomendado):** `docker compose -f docker-compose.prod.yml up -d --build`. O Caddy emite o HTTPS sozinho; só as portas 80 e 443 ficam abertas.
+- **Front na Vercel:** build com `VITE_API_URL=https://sua-api.exemplo.com` e adicione o domínio da Vercel em `CORS_ORIGIN` da API. Nesse caso o nginx do projeto (cabeçalhos de segurança, CSP e limite de requisições) não é usado, então prefira a opção acima.
+
+### Segurança em produção
+
+- HTTPS com HSTS (Caddy), CSP restritiva e demais cabeçalhos de segurança (`frontend/security-headers.conf`), `server_tokens off`.
+- Limite de requisições em duas camadas: nginx (por IP) e API (cadastro, login, recuperar senha), com contador em memória se o Redis cair.
+- Senhas com bcrypt (custo 12), login sem diferença de tempo entre e-mail existente e inexistente, tokens de recuperação de uso único.
+- A API recusa subir em produção com `JWT_SECRET` fraco ou igual ao de desenvolvimento; o `seed` (usuário demo com senha pública) não roda em produção.
+- `scripts/backup.sh` e `scripts/restore.sh` para o MySQL; Dependabot abre PRs semanais de dependências.
 
 ## Próximos passos sugeridos
 
